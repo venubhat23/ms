@@ -1,0 +1,769 @@
+<% content_for :title, "Product Analysis" %>
+<%
+  d = @data
+  k = d[:kpis]
+  ranges = Admin::ProductAnalysisController::RANGES
+
+  inr = ->(v) { "₹#{number_with_delimiter(v.to_f.round)}" }
+  inr_short = lambda do |v|
+    v = v.to_f
+    a = v.abs
+    s = if a >= 1e7 then "#{(v / 1e7).round(2)}Cr"
+        elsif a >= 1e5 then "#{(v / 1e5).round(2)}L"
+        elsif a >= 1e3 then "#{(v / 1e3).round(1)}K"
+        else v.round.to_s
+        end
+    "₹#{s}"
+  end
+  qty_fmt = ->(v) { v.to_f == v.to_f.round ? number_with_delimiter(v.to_i) : number_with_precision(v, precision: 1, delimiter: ",") }
+  pct_of = ->(now, before) { before.to_f.zero? ? nil : ((now.to_f - before.to_f) * 100 / before.to_f).round(1) }
+
+  # ▲ / ▼ chip vs previous period. `good_when_up: false` flips the colours (cancellations).
+  change_chip = lambda do |now, before, good_when_up: true|
+    c = pct_of.(now, before)
+    if c.nil?
+      now.to_f.positive? ? content_tag(:span, safe_join([content_tag(:i, "", class: "bi bi-stars"), " New"]), class: "pa-chip pa-chip-new") : content_tag(:span, "—", class: "pa-chip pa-chip-flat")
+    elsif c.zero?
+      content_tag(:span, safe_join([content_tag(:i, "", class: "bi bi-dash"), " 0%"]), class: "pa-chip pa-chip-flat")
+    else
+      up = c.positive?
+      good = up == good_when_up
+      content_tag(:span, safe_join([content_tag(:i, "", class: "bi #{up ? 'bi-arrow-up-right' : 'bi-arrow-down-right'}"), " #{c.abs}%"]),
+                  class: "pa-chip #{good ? 'pa-chip-good' : 'pa-chip-bad'}")
+    end
+  end
+
+  sparkline = lambda do |values, color: "#2a78d6", w: 120, h: 32|
+    vals = values.map(&:to_f)
+    return "".html_safe if vals.size < 2
+    max = [vals.max, 0.0001].max
+    step = w.to_f / (vals.size - 1)
+    pts = vals.each_with_index.map { |v, i| "#{(i * step).round(1)},#{(h - 3 - (v / max) * (h - 6)).round(1)}" }
+    area = "0,#{h} #{pts.join(' ')} #{w},#{h}"
+    content_tag(:svg, safe_join([
+      tag.polygon(points: area, fill: color, "fill-opacity": "0.12"),
+      tag.polyline(points: pts.join(" "), fill: "none", stroke: color, "stroke-width": "2", "stroke-linejoin": "round", "stroke-linecap": "round")
+    ]), viewBox: "0 0 #{w} #{h}", preserveAspectRatio: "none", class: "pa-spark", "aria-hidden": "true")
+  end
+
+  # Category colours follow the category (by id order), never its rank.
+  palette = %w[#2a78d6 #eb6834 #1baf7a #eda100 #e87ba4 #008300 #6250d6 #e34948]
+  cat_ids = d[:table].map { |r| [r[:category_id] || Float::INFINITY, r[:category]] }.uniq.sort_by { |id, name| [id.to_f, name] }.map(&:last).uniq
+  cat_color = cat_ids.each_with_index.to_h { |name, i| [name, name == "Uncategorised" || i >= palette.size ? "#8a8984" : palette[i]] }
+
+  period_text = @days == 1 ? @to_date.strftime("%-d %b %Y") : "#{@from_date.strftime('%-d %b')} – #{@to_date.strftime('%-d %b %Y')}"
+  prev_text = @days == 1 ? "yesterday" : "previous #{@days} days"
+  day_labels = d[:days].map { |x| @days > 31 ? x.strftime("%-d %b") : x.strftime("%a %-d") }
+  top = d[:table].select { |r| r[:revenue].positive? }.first(10)
+  heat_max = [d[:heat].flatten.max.to_i, 1].max
+  hourly = (0..23).map { |h| d[:heat].sum { |row| row[h] } }
+  best_day_idx = d[:daily][:revenue].each_with_index.max_by(&:first)&.last
+  has_sales = k[:revenue].positive? || k[:orders].positive?
+  top_cat = d[:categories].find { |c| c[:revenue].positive? }
+  star = top.first
+  busiest_hour = hourly.each_with_index.max_by(&:first)
+  hour_label = ->(h) { Time.zone.parse("#{h}:00").strftime("%-l %p") }
+  mover_max = [(d[:risers] + d[:fallers]).map { |r| r[:delta].abs }.max.to_f, 1].max
+%>
+
+<div class="pa-root">
+  <!-- Hero -->
+  <div class="pa-hero">
+    <div class="pa-hero-glow"></div>
+    <div class="pa-hero-top">
+      <div>
+        <div class="pa-eyebrow"><i class="bi bi-pie-chart-fill"></i> Product Analysis</div>
+        <h2 class="pa-title">How your business is doing</h2>
+        <div class="pa-sub"><%= period_text %> · compared with the <%= prev_text %> · updated <%= @generated_at.strftime("%-l:%M %p") %></div>
+      </div>
+      <div class="pa-ranges" role="group" aria-label="Date range">
+        <% ranges.each do |key, (label, _)| %>
+          <%= link_to label.sub("Last ", ""), admin_product_analysis_path(range: key), class: "pa-range #{'active' if key == @range}" %>
+        <% end %>
+      </div>
+    </div>
+
+    <div class="pa-hero-stats">
+      <div class="pa-hero-main">
+        <div class="pa-hero-label">Product sales</div>
+        <div class="pa-hero-value"><%= inr.(k[:revenue]) %></div>
+        <div class="pa-hero-change"><%= change_chip.(k[:revenue], k[:prev_revenue]) %> <span>vs <%= inr.(k[:prev_revenue]) %> <%= prev_text %></span></div>
+      </div>
+      <div class="pa-insights">
+        <% if star %>
+          <div class="pa-insight"><i class="bi bi-trophy-fill"></i><div><small>Star product</small><strong><%= star[:name] %></strong><span><%= inr.(star[:revenue]) %> · <%= qty_fmt.(star[:qty]) %> sold</span></div></div>
+        <% end %>
+        <% if top_cat %>
+          <div class="pa-insight"><i class="bi bi-tags-fill"></i><div><small>Top category</small><strong><%= top_cat[:name] %></strong><span><%= k[:revenue].positive? ? (top_cat[:revenue] * 100 / k[:revenue]).round : 0 %>% of sales</span></div></div>
+        <% end %>
+        <% if has_sales && busiest_hour && busiest_hour.first.positive? %>
+          <div class="pa-insight"><i class="bi bi-clock-fill"></i><div><small>Busiest hour</small><strong><%= hour_label.(busiest_hour.last) %></strong><span><%= busiest_hour.first %> orders</span></div></div>
+        <% end %>
+        <% if @days > 1 && best_day_idx && d[:daily][:revenue][best_day_idx].positive? %>
+          <div class="pa-insight"><i class="bi bi-calendar-star"></i><div><small>Best day</small><strong><%= d[:days][best_day_idx].strftime("%a, %-d %b") %></strong><span><%= inr.(d[:daily][:revenue][best_day_idx]) %></span></div></div>
+        <% end %>
+      </div>
+    </div>
+  </div>
+
+  <!-- KPI tiles -->
+  <div class="pa-kpis">
+    <%
+      tiles = [
+        { label: "Orders", icon: "bi-bag-check-fill", tone: "blue", value: number_with_delimiter(k[:orders]), now: k[:orders], before: k[:prev_orders], spark: d[:daily][:orders], color: "#2a78d6" },
+        { label: "Units sold", icon: "bi-box-seam-fill", tone: "aqua", value: qty_fmt.(k[:units]), now: k[:units], before: k[:prev_units], spark: d[:daily][:units], color: "#1baf7a" },
+        { label: "Avg order value", icon: "bi-receipt", tone: "violet", value: inr.(k[:aov]), now: k[:aov], before: k[:prev_aov], color: "#6250d6" },
+        { label: "Est. profit", icon: "bi-graph-up-arrow", tone: "green", value: inr.(k[:profit]), now: k[:profit], before: k[:prev_profit], spark: d[:daily][:profit], color: "#008300",
+          note: k[:margin] ? "#{k[:margin].round(1)}% margin" : nil },
+        { label: "Customers", icon: "bi-people-fill", tone: "orange", value: number_with_delimiter(k[:customers]), now: k[:customers], before: k[:prev_customers], color: "#eb6834" },
+        { label: "Cancelled / returned", icon: "bi-x-octagon-fill", tone: "red", value: number_with_delimiter(k[:cancelled]), now: k[:cancelled], before: k[:prev_cancelled], good_when_up: false, color: "#e34948",
+          note: "#{k[:cancel_rate].round(1)}% of orders" }
+      ]
+    %>
+    <% tiles.each do |t| %>
+      <div class="pa-kpi">
+        <div class="pa-kpi-head">
+          <span class="pa-kpi-icon pa-tone-<%= t[:tone] %>"><i class="bi <%= t[:icon] %>"></i></span>
+          <%= change_chip.(t[:now], t[:before], good_when_up: t.fetch(:good_when_up, true)) %>
+        </div>
+        <div class="pa-kpi-value"><%= t[:value] %></div>
+        <div class="pa-kpi-label"><%= t[:label] %><% if t[:note] %> · <span><%= t[:note] %></span><% end %></div>
+        <% if t[:spark] && @days > 1 %><%= sparkline.(t[:spark], color: t[:color]) %><% end %>
+      </div>
+    <% end %>
+    <div class="pa-kpi pa-kpi-catalog">
+      <div class="pa-kpi-head">
+        <span class="pa-kpi-icon pa-tone-slate"><i class="bi bi-grid-3x3-gap-fill"></i></span>
+        <%= link_to admin_products_path, class: "pa-link" do %>Manage <i class="bi bi-arrow-right"></i><% end %>
+      </div>
+      <div class="pa-kpi-value"><%= k[:active_products] %> <small>active</small></div>
+      <div class="pa-kpi-label">
+        <%= k[:products_sold] %> sold in this period
+      </div>
+      <div class="pa-catalog-pills">
+        <span class="pa-pill pa-pill-inactive"><i class="bi bi-pause-circle-fill"></i> <%= k[:inactive_products] %> inactive</span>
+        <% if k[:draft_products].positive? %><span class="pa-pill pa-pill-draft"><i class="bi bi-pencil-fill"></i> <%= k[:draft_products] %> draft</span><% end %>
+        <span class="pa-pill pa-pill-out"><i class="bi bi-exclamation-triangle-fill"></i> <%= k[:out_of_stock] %> out of stock</span>
+      </div>
+    </div>
+  </div>
+
+  <% unless has_sales %>
+    <div class="pa-empty">
+      <i class="bi bi-cloud-sun"></i>
+      <h5>No sales in <%= ranges[@range].first.downcase %> yet</h5>
+      <p>Try a longer range above — charts fill in as orders come in.</p>
+    </div>
+  <% end %>
+
+  <!-- Row: daily sales + categories -->
+  <div class="pa-grid">
+    <div class="pa-card pa-span-8">
+      <div class="pa-card-head">
+        <div>
+          <h5><i class="bi bi-activity"></i> <%= @days == 1 ? "Sales today vs yesterday" : "Daily sales" %></h5>
+          <p>Product sales each day, with the <%= prev_text %> as a dashed line</p>
+        </div>
+        <div class="pa-legend">
+          <span><i class="pa-key" style="background:#2a78d6"></i>This period</span>
+          <span><i class="pa-key pa-key-dash"></i><%= prev_text.capitalize %></span>
+        </div>
+      </div>
+      <div class="pa-chart pa-chart-lg"><canvas id="paDaily" role="img" aria-label="Daily product sales"></canvas></div>
+    </div>
+
+    <div class="pa-card pa-span-4">
+      <div class="pa-card-head">
+        <div>
+          <h5><i class="bi bi-pie-chart"></i> Sales by category</h5>
+          <p>Share of product sales</p>
+        </div>
+      </div>
+      <% cats = d[:categories].select { |c| c[:revenue].positive? } %>
+      <% if cats.any? %>
+        <div class="pa-donut-wrap">
+          <div class="pa-chart pa-chart-donut"><canvas id="paCats" role="img" aria-label="Sales by category"></canvas></div>
+          <div class="pa-donut-center"><strong><%= inr_short.(k[:revenue]) %></strong><span><%= cats.size %> categories</span></div>
+        </div>
+        <ul class="pa-cat-list">
+          <% cats.each do |c| %>
+            <li>
+              <i class="pa-key" style="background:<%= cat_color[c[:name]] %>"></i>
+              <span class="pa-cat-name" title="<%= c[:name] %>"><%= c[:name] %></span>
+              <span class="pa-cat-val"><%= inr_short.(c[:revenue]) %></span>
+              <span class="pa-cat-pct"><%= (c[:revenue] * 100 / k[:revenue]).round %>%</span>
+              <%= change_chip.(c[:revenue], c[:prev_revenue]) %>
+            </li>
+          <% end %>
+        </ul>
+      <% else %>
+        <div class="pa-none">No category sales yet</div>
+      <% end %>
+    </div>
+
+    <!-- Top products -->
+    <div class="pa-card pa-span-7">
+      <div class="pa-card-head">
+        <div>
+          <h5><i class="bi bi-trophy"></i> Top 10 products</h5>
+          <p>By product sales, coloured by category</p>
+        </div>
+      </div>
+      <% if top.any? %>
+        <div class="pa-chart" style="height: <%= [top.size * 34 + 30, 140].max %>px"><canvas id="paTop" role="img" aria-label="Top products by sales"></canvas></div>
+      <% else %>
+        <div class="pa-none">No products sold yet</div>
+      <% end %>
+    </div>
+
+    <!-- Orders per day -->
+    <div class="pa-card pa-span-5">
+      <div class="pa-card-head">
+        <div>
+          <h5><i class="bi bi-bag"></i> Orders per day</h5>
+          <p><%= number_with_delimiter(k[:orders]) %> orders · <%= qty_fmt.(k[:units]) %> units</p>
+        </div>
+      </div>
+      <div class="pa-chart"><canvas id="paOrders" role="img" aria-label="Orders per day"></canvas></div>
+    </div>
+
+    <!-- Movers -->
+    <div class="pa-card pa-span-6">
+      <div class="pa-card-head">
+        <div>
+          <h5><i class="bi bi-arrow-down-up"></i> Rising &amp; falling</h5>
+          <p>Biggest change in sales vs the <%= prev_text %></p>
+        </div>
+      </div>
+      <% if d[:risers].any? || d[:fallers].any? %>
+        <div class="pa-movers">
+          <div>
+            <div class="pa-movers-title pa-good"><i class="bi bi-rocket-takeoff-fill"></i> Rising</div>
+            <% if d[:risers].empty? %><div class="pa-none pa-none-sm">Nothing rising</div><% end %>
+            <% d[:risers].each do |r| %>
+              <div class="pa-mover" title="<%= r[:name] %>: <%= inr.(r[:prev_revenue]) %> → <%= inr.(r[:revenue]) %>">
+                <div class="pa-mover-top"><span class="pa-mover-name"><%= r[:name] %></span><strong>+<%= inr_short.(r[:delta]) %></strong></div>
+                <div class="pa-mover-track"><div class="pa-mover-bar pa-bar-up" style="width: <%= [(r[:delta].abs * 100 / mover_max).round, 3].max %>%"></div></div>
+              </div>
+            <% end %>
+          </div>
+          <div>
+            <div class="pa-movers-title pa-bad"><i class="bi bi-graph-down-arrow"></i> Falling</div>
+            <% if d[:fallers].empty? %><div class="pa-none pa-none-sm">Nothing falling 🎉</div><% end %>
+            <% d[:fallers].each do |r| %>
+              <div class="pa-mover" title="<%= r[:name] %>: <%= inr.(r[:prev_revenue]) %> → <%= inr.(r[:revenue]) %>">
+                <div class="pa-mover-top"><span class="pa-mover-name"><%= r[:name] %></span><strong>−<%= inr_short.(r[:delta].abs) %></strong></div>
+                <div class="pa-mover-track"><div class="pa-mover-bar pa-bar-down" style="width: <%= [(r[:delta].abs * 100 / mover_max).round, 3].max %>%"></div></div>
+              </div>
+            <% end %>
+          </div>
+        </div>
+      <% else %>
+        <div class="pa-none">No change to compare yet</div>
+      <% end %>
+    </div>
+
+    <!-- Busy times heatmap -->
+    <div class="pa-card pa-span-6">
+      <div class="pa-card-head">
+        <div>
+          <h5><i class="bi bi-calendar3-week"></i> When customers order</h5>
+          <p>Orders by weekday and hour · darker = busier</p>
+        </div>
+      </div>
+      <div class="pa-heat">
+        <div class="pa-heat-row pa-heat-hours">
+          <span></span>
+          <% (0..23).each do |h| %><span><%= h % 3 == 0 ? Time.zone.parse("#{h}:00").strftime("%-l%P").sub("m", "") : "" %></span><% end %>
+        </div>
+        <% %w[Mon Tue Wed Thu Fri Sat Sun].each_with_index do |day, di| %>
+          <div class="pa-heat-row">
+            <span class="pa-heat-day"><%= day %></span>
+            <% d[:heat][di].each_with_index do |n, h| %>
+              <% level = n.zero? ? 0 : (n * 5.0 / heat_max).ceil.clamp(1, 5) %>
+              <span class="pa-cell pa-l<%= level %>" title="<%= day %> <%= hour_label.(h) %>: <%= pluralize(n, 'order') %>"></span>
+            <% end %>
+          </div>
+        <% end %>
+        <div class="pa-heat-scale"><span>Less</span><% (0..5).each do |l| %><i class="pa-cell pa-l<%= l %>"></i><% end %><span>More</span></div>
+      </div>
+    </div>
+
+    <!-- Stock watch -->
+    <div class="pa-card pa-span-5">
+      <div class="pa-card-head">
+        <div>
+          <h5><i class="bi bi-hourglass-split"></i> Running out soon</h5>
+          <p>Active products with under 2 weeks of stock at the current selling speed</p>
+        </div>
+      </div>
+      <% if d[:stock_watch].any? %>
+        <div class="pa-stock-list">
+          <% d[:stock_watch].each do |r| %>
+            <% days_left = r[:days_left] %>
+            <% tone = days_left < 3 ? "critical" : (days_left < 7 ? "warning" : "ok") %>
+            <div class="pa-stock">
+              <div class="pa-stock-top">
+                <span class="pa-mover-name"><%= r[:name] %></span>
+                <span class="pa-days pa-days-<%= tone %>">
+                  <i class="bi <%= tone == 'critical' ? 'bi-exclamation-octagon-fill' : (tone == 'warning' ? 'bi-exclamation-triangle-fill' : 'bi-clock') %>"></i>
+                  <%= r[:stock] <= 0 ? "Out of stock" : (days_left < 1 ? "< 1 day" : "~#{days_left.round} days") %>
+                </span>
+              </div>
+              <div class="pa-stock-meta"><%= qty_fmt.(r[:stock]) %> left · selling <%= number_with_precision(r[:qty] / @days, precision: 1) %>/day</div>
+              <div class="pa-mover-track"><div class="pa-mover-bar pa-bar-<%= tone %>" style="width: <%= [(days_left * 100 / 14).round, 3].max.clamp(3, 100) %>%"></div></div>
+            </div>
+          <% end %>
+        </div>
+      <% else %>
+        <div class="pa-none"><i class="bi bi-check-circle-fill text-success"></i> Stock looks healthy for the next 2 weeks</div>
+      <% end %>
+    </div>
+
+    <!-- Daily profit -->
+    <div class="pa-card pa-span-7">
+      <div class="pa-card-head">
+        <div>
+          <h5><i class="bi bi-cash-stack"></i> Estimated profit per day</h5>
+          <p>Sales minus buying price<%= k[:margin] ? " · #{k[:margin].round(1)}% margin overall" : "" %></p>
+        </div>
+      </div>
+      <div class="pa-chart"><canvas id="paProfit" role="img" aria-label="Estimated profit per day"></canvas></div>
+    </div>
+
+    <!-- Every product -->
+    <div class="pa-card pa-span-12">
+      <div class="pa-card-head">
+        <div>
+          <h5><i class="bi bi-table"></i> Every product</h5>
+          <p>Click a column header to sort · inactive products are shaded red</p>
+        </div>
+        <div class="pa-table-tools">
+          <div class="pa-search"><i class="bi bi-search"></i><input type="search" id="paSearch" placeholder="Search products…" aria-label="Search products"></div>
+          <select id="paStatusFilter" class="pa-select" aria-label="Filter by status">
+            <option value="">All statuses</option>
+            <option value="active">Active</option>
+            <option value="inactive">Inactive</option>
+            <option value="draft">Draft</option>
+            <option value="sold">Sold this period</option>
+            <option value="unsold">Not sold this period</option>
+          </select>
+        </div>
+      </div>
+      <div class="table-responsive">
+        <table class="table pa-table align-middle mb-0" id="paTable">
+          <thead>
+            <tr>
+              <th>Product</th>
+              <th>Status</th>
+              <th class="text-end">Units</th>
+              <th class="text-end">Sales</th>
+              <th class="text-end">Est. profit</th>
+              <th class="text-end">Margin</th>
+              <th class="text-end">vs before</th>
+              <th data-no-sort><%= @days > 1 ? "Trend" : "" %></th>
+              <th class="text-end">Stock</th>
+            </tr>
+          </thead>
+          <tbody>
+            <% d[:table].each do |r| %>
+              <tr class="pa-row-<%= r[:status] %>" data-status="<%= r[:status] %>" data-sold="<%= r[:qty].positive? %>" data-name="<%= r[:name].downcase %>">
+                <td>
+                  <div class="pa-prod">
+                    <i class="pa-key" style="background:<%= cat_color[r[:category]] %>"></i>
+                    <div>
+                      <% if r[:status] == "deleted" %>
+                        <div class="pa-prod-name"><%= r[:name] %></div>
+                      <% else %>
+                        <%= link_to r[:name], admin_product_path(r[:id]), class: "pa-prod-name" %>
+                      <% end %>
+                      <div class="pa-prod-cat"><%= r[:category] %></div>
+                    </div>
+                  </div>
+                </td>
+                <td data-sort-value="<%= r[:status] %>">
+                  <% case r[:status] %>
+                  <% when "active" %><span class="pa-status pa-status-active"><i class="bi bi-check-circle-fill"></i> Active</span>
+                  <% when "inactive" %><span class="pa-status pa-status-inactive"><i class="bi bi-pause-circle-fill"></i> Inactive</span>
+                  <% when "draft" %><span class="pa-status pa-status-draft"><i class="bi bi-pencil-fill"></i> Draft</span>
+                  <% else %><span class="pa-status pa-status-deleted"><i class="bi bi-trash"></i> Deleted</span>
+                  <% end %>
+                </td>
+                <td class="text-end" data-sort-value="<%= r[:qty] %>"><%= r[:qty].positive? ? qty_fmt.(r[:qty]) : content_tag(:span, "—", class: "pa-muted") %></td>
+                <td class="text-end fw-semibold" data-sort-value="<%= r[:revenue] %>"><%= r[:revenue].positive? ? inr.(r[:revenue]) : content_tag(:span, "—", class: "pa-muted") %></td>
+                <td class="text-end" data-sort-value="<%= r[:profit] %>"><%= r[:revenue].positive? ? inr.(r[:profit]) : content_tag(:span, "—", class: "pa-muted") %></td>
+                <td class="text-end" data-sort-value="<%= r[:margin] || -9999 %>">
+                  <% if r[:margin] %>
+                    <span class="pa-margin <%= r[:margin] < 10 ? 'pa-margin-low' : (r[:margin] < 25 ? 'pa-margin-mid' : 'pa-margin-high') %>"><%= r[:margin].round %>%</span>
+                  <% else %><span class="pa-muted">—</span><% end %>
+                </td>
+                <td class="text-end" data-sort-value="<%= r[:change] || (r[:revenue].positive? ? 99999 : -99999) %>">
+                  <% if r[:revenue].positive? || r[:prev_revenue].positive? %><%= change_chip.(r[:revenue], r[:prev_revenue]) %><% else %><span class="pa-muted">—</span><% end %>
+                </td>
+                <td><% if @days > 1 && r[:revenue].positive? %><%= sparkline.(r[:spark], color: cat_color[r[:category]], w: 90, h: 26) %><% end %></td>
+                <td class="text-end" data-sort-value="<%= r[:stock] %>">
+                  <% if r[:status] == "deleted" %><span class="pa-muted">—</span>
+                  <% elsif r[:stock] <= 0 %><span class="pa-stock-badge pa-stock-out">Out</span>
+                  <% elsif r[:stock] <= Product::LOW_STOCK_LIMIT %><span class="pa-stock-badge pa-stock-low"><%= qty_fmt.(r[:stock]) %></span>
+                  <% else %><%= qty_fmt.(r[:stock]) %><% end %>
+                </td>
+              </tr>
+            <% end %>
+          </tbody>
+        </table>
+      </div>
+      <div class="pa-none pa-none-sm" id="paNoMatch" hidden>No products match</div>
+    </div>
+  </div>
+
+  <p class="pa-foot">
+    Sales = order line totals on every channel (website, app, POS, franchise, B2B), counted on the day the order was placed; draft, cancelled and returned orders are left out.
+    Profit is an estimate from each product's / size's buying price. Numbers refresh every minute.
+  </p>
+</div>
+
+<style>
+  .pa-root { --pa-ink: #1d1d1b; --pa-ink-2: #52514e; --pa-muted: #8a8984; --pa-line: #ecebe7; --pa-card: #ffffff; --pa-bg-soft: #f7f7f5;
+             --pa-good: #0a7d32; --pa-good-bg: #e6f4ea; --pa-bad: #c62828; --pa-bad-bg: #fdecec; --pa-warn: #a15c00; --pa-warn-bg: #fff4e0;
+             color: var(--pa-ink); padding-bottom: 1rem; }
+  .pa-hero { position: relative; overflow: hidden; border-radius: 1.25rem; padding: 1.6rem 1.75rem 1.5rem; color: #fff; margin-bottom: 1.25rem;
+             background: radial-gradient(120% 140% at 0% 0%, #4f46e5 0%, #7c3aed 45%, #db2777 80%, #f97316 110%); box-shadow: 0 18px 40px -18px rgba(124, 58, 237, .55); }
+  .pa-hero-glow { position: absolute; inset: auto -80px -120px auto; width: 340px; height: 340px; border-radius: 50%; background: rgba(255,255,255,.12); filter: blur(10px); pointer-events: none; }
+  .pa-hero-top { display: flex; justify-content: space-between; gap: 1rem; flex-wrap: wrap; align-items: flex-start; position: relative; }
+  .pa-eyebrow { font-size: .78rem; text-transform: uppercase; letter-spacing: .12em; opacity: .85; font-weight: 600; }
+  .pa-title { font-weight: 800; margin: .2rem 0 .25rem; font-size: 1.65rem; letter-spacing: -.01em; }
+  .pa-sub { opacity: .85; font-size: .88rem; }
+  .pa-ranges { display: flex; gap: .25rem; background: rgba(255,255,255,.16); padding: .25rem; border-radius: 999px; backdrop-filter: blur(6px); flex-wrap: wrap; }
+  .pa-range { color: #fff; text-decoration: none; font-size: .82rem; font-weight: 600; padding: .4rem .85rem; border-radius: 999px; transition: background .15s; }
+  .pa-range:hover { background: rgba(255,255,255,.18); color: #fff; }
+  .pa-range.active { background: #fff; color: #5b21b6; box-shadow: 0 4px 12px rgba(0,0,0,.15); }
+  .pa-hero-stats { display: flex; gap: 1.5rem; margin-top: 1.4rem; flex-wrap: wrap; align-items: flex-end; position: relative; }
+  .pa-hero-main { min-width: 220px; }
+  .pa-hero-label { font-size: .85rem; opacity: .85; }
+  .pa-hero-value { font-size: 2.6rem; font-weight: 800; line-height: 1.1; letter-spacing: -.02em; }
+  .pa-hero-change { display: flex; align-items: center; gap: .5rem; font-size: .82rem; margin-top: .35rem; }
+  .pa-hero-change > span:last-child { opacity: .85; }
+  .pa-hero .pa-chip { background: rgba(255,255,255,.95); }
+  .pa-insights { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: .6rem; flex: 1; min-width: 260px; }
+  .pa-insight { display: flex; gap: .6rem; align-items: flex-start; background: rgba(255,255,255,.14); border: 1px solid rgba(255,255,255,.2); border-radius: .9rem; padding: .65rem .8rem; backdrop-filter: blur(6px); min-width: 0; }
+  .pa-insight > i { font-size: 1.1rem; margin-top: .1rem; opacity: .95; }
+  .pa-insight > div { display: flex; flex-direction: column; min-width: 0; }
+  .pa-insight small { font-size: .7rem; text-transform: uppercase; letter-spacing: .08em; opacity: .8; }
+  .pa-insight strong { font-size: .92rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .pa-insight span { font-size: .78rem; opacity: .85; }
+
+  .pa-chip { display: inline-flex; align-items: center; gap: .15rem; font-size: .74rem; font-weight: 700; padding: .15rem .5rem; border-radius: 999px; white-space: nowrap; }
+  .pa-chip-good { color: var(--pa-good); background: var(--pa-good-bg); }
+  .pa-chip-bad { color: var(--pa-bad); background: var(--pa-bad-bg); }
+  .pa-chip-flat { color: var(--pa-ink-2); background: #f0efec; }
+  .pa-chip-new { color: #5b21b6; background: #efe9ff; }
+
+  .pa-kpis { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: .9rem; margin-bottom: 1.25rem; }
+  .pa-kpi { background: var(--pa-card); border: 1px solid var(--pa-line); border-radius: 1rem; padding: 1rem 1rem .75rem; position: relative; overflow: hidden;
+            box-shadow: 0 1px 2px rgba(0,0,0,.03); transition: transform .15s, box-shadow .15s; }
+  .pa-kpi:hover { transform: translateY(-2px); box-shadow: 0 10px 24px -12px rgba(0,0,0,.18); }
+  .pa-kpi-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: .6rem; }
+  .pa-kpi-icon { width: 36px; height: 36px; border-radius: 10px; display: inline-flex; align-items: center; justify-content: center; color: #fff; font-size: 1rem; }
+  .pa-tone-blue { background: linear-gradient(135deg, #3987e5, #1c5cab); }
+  .pa-tone-aqua { background: linear-gradient(135deg, #2cc590, #138a60); }
+  .pa-tone-violet { background: linear-gradient(135deg, #8b7cf0, #5240c4); }
+  .pa-tone-green { background: linear-gradient(135deg, #22a34a, #0a6b2a); }
+  .pa-tone-orange { background: linear-gradient(135deg, #f58a5a, #d4521f); }
+  .pa-tone-red { background: linear-gradient(135deg, #ef6b6a, #c43534); }
+  .pa-tone-slate { background: linear-gradient(135deg, #6b7280, #374151); }
+  .pa-kpi-value { font-size: 1.55rem; font-weight: 800; letter-spacing: -.01em; line-height: 1.15; }
+  .pa-kpi-value small { font-size: .85rem; font-weight: 600; color: var(--pa-ink-2); }
+  .pa-kpi-label { font-size: .8rem; color: var(--pa-ink-2); margin-top: .1rem; }
+  .pa-kpi-label span { color: var(--pa-ink); font-weight: 600; }
+  .pa-spark { display: block; width: 100%; height: 32px; margin-top: .5rem; }
+  .pa-link { font-size: .78rem; font-weight: 600; text-decoration: none; color: #5b21b6; }
+  .pa-catalog-pills { display: flex; flex-wrap: wrap; gap: .3rem; margin-top: .55rem; }
+  .pa-pill { font-size: .72rem; font-weight: 600; padding: .2rem .5rem; border-radius: 999px; }
+  .pa-pill-inactive { background: var(--pa-bad-bg); color: var(--pa-bad); }
+  .pa-pill-draft { background: var(--pa-warn-bg); color: var(--pa-warn); }
+  .pa-pill-out { background: #f0efec; color: var(--pa-ink-2); }
+
+  .pa-grid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 1rem; }
+  .pa-card { background: var(--pa-card); border: 1px solid var(--pa-line); border-radius: 1rem; padding: 1.1rem 1.2rem; box-shadow: 0 1px 2px rgba(0,0,0,.03); min-width: 0; }
+  .pa-span-4 { grid-column: span 4; } .pa-span-5 { grid-column: span 5; } .pa-span-6 { grid-column: span 6; }
+  .pa-span-7 { grid-column: span 7; } .pa-span-8 { grid-column: span 8; } .pa-span-12 { grid-column: span 12; }
+  @media (max-width: 991px) { .pa-grid > .pa-card { grid-column: span 12; } }
+  .pa-card-head { display: flex; justify-content: space-between; align-items: flex-start; gap: .75rem; flex-wrap: wrap; margin-bottom: .9rem; }
+  .pa-card-head h5 { font-size: 1rem; font-weight: 700; margin: 0; display: flex; align-items: center; gap: .45rem; }
+  .pa-card-head h5 i { color: #7c3aed; }
+  .pa-card-head p { margin: .15rem 0 0; font-size: .8rem; color: var(--pa-ink-2); }
+  .pa-legend { display: flex; gap: .9rem; font-size: .78rem; color: var(--pa-ink-2); flex-wrap: wrap; }
+  .pa-legend span { display: inline-flex; align-items: center; gap: .35rem; }
+  .pa-key { display: inline-block; width: 10px; height: 10px; border-radius: 3px; flex: none; }
+  .pa-key-dash { width: 16px; height: 0; border-top: 2px dashed #a3a29c; border-radius: 0; }
+  .pa-chart { position: relative; height: 260px; }
+  .pa-chart-lg { height: 300px; }
+  .pa-donut-wrap { position: relative; }
+  .pa-chart-donut { height: 200px; }
+  .pa-donut-center { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; pointer-events: none; }
+  .pa-donut-center strong { font-size: 1.25rem; font-weight: 800; }
+  .pa-donut-center span { font-size: .75rem; color: var(--pa-ink-2); }
+  .pa-cat-list { list-style: none; padding: 0; margin: 1rem 0 0; display: flex; flex-direction: column; gap: .45rem; }
+  .pa-cat-list li { display: flex; align-items: center; gap: .5rem; font-size: .83rem; }
+  .pa-cat-name { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-transform: capitalize; }
+  .pa-cat-val { font-weight: 700; }
+  .pa-cat-pct { color: var(--pa-ink-2); width: 2.6rem; text-align: right; }
+
+  .pa-movers { display: grid; grid-template-columns: 1fr 1fr; gap: 1.25rem; }
+  @media (max-width: 575px) { .pa-movers { grid-template-columns: 1fr; } }
+  .pa-movers-title { font-size: .78rem; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; margin-bottom: .6rem; display: flex; gap: .35rem; align-items: center; }
+  .pa-good { color: var(--pa-good); } .pa-bad { color: var(--pa-bad); }
+  .pa-mover, .pa-stock { margin-bottom: .7rem; }
+  .pa-mover-top, .pa-stock-top { display: flex; justify-content: space-between; gap: .5rem; font-size: .82rem; margin-bottom: .25rem; }
+  .pa-mover-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pa-mover-track { height: 8px; background: #f0efec; border-radius: 999px; overflow: hidden; }
+  .pa-mover-bar { height: 100%; border-radius: 999px; }
+  .pa-bar-up { background: linear-gradient(90deg, #6fd39b, #0a7d32); }
+  .pa-bar-down { background: linear-gradient(90deg, #f3a1a1, #c62828); }
+  .pa-bar-critical { background: linear-gradient(90deg, #f3a1a1, #c62828); }
+  .pa-bar-warning { background: linear-gradient(90deg, #ffd27a, #d98a00); }
+  .pa-bar-ok { background: linear-gradient(90deg, #9ec5f4, #2a78d6); }
+  .pa-stock-meta { font-size: .75rem; color: var(--pa-ink-2); margin-bottom: .3rem; }
+  .pa-days { font-size: .74rem; font-weight: 700; padding: .1rem .45rem; border-radius: 999px; white-space: nowrap; }
+  .pa-days-critical { color: var(--pa-bad); background: var(--pa-bad-bg); }
+  .pa-days-warning { color: var(--pa-warn); background: var(--pa-warn-bg); }
+  .pa-days-ok { color: #1c5cab; background: #e8f1fc; }
+
+  .pa-heat { overflow-x: auto; }
+  .pa-heat-row { display: grid; grid-template-columns: 34px repeat(24, minmax(10px, 1fr)); gap: 3px; margin-bottom: 3px; min-width: 360px; }
+  .pa-heat-hours span { font-size: .62rem; color: var(--pa-muted); text-align: left; white-space: nowrap; }
+  .pa-heat-day { font-size: .72rem; color: var(--pa-ink-2); align-self: center; }
+  .pa-cell { display: block; aspect-ratio: 1; border-radius: 4px; min-height: 12px; transition: transform .1s; }
+  .pa-heat-row .pa-cell:hover { transform: scale(1.25); outline: 2px solid #fff; box-shadow: 0 0 0 3px #2a78d6; }
+  .pa-l0 { background: #f2f1ee; } .pa-l1 { background: #cde2fb; } .pa-l2 { background: #86b6ef; }
+  .pa-l3 { background: #3987e5; } .pa-l4 { background: #1c5cab; } .pa-l5 { background: #0d366b; }
+  .pa-heat-scale { display: flex; align-items: center; gap: 4px; justify-content: flex-end; margin-top: .6rem; font-size: .7rem; color: var(--pa-muted); }
+  .pa-heat-scale .pa-cell { width: 12px; height: 12px; min-height: 0; }
+
+  .pa-table-tools { display: flex; gap: .5rem; flex-wrap: wrap; }
+  .pa-search { position: relative; }
+  .pa-search i { position: absolute; left: .7rem; top: 50%; transform: translateY(-50%); color: var(--pa-muted); font-size: .85rem; }
+  .pa-search input, .pa-select { border: 1px solid var(--pa-line); border-radius: .6rem; padding: .42rem .7rem; font-size: .85rem; background: var(--pa-bg-soft); }
+  .pa-search input { padding-left: 2rem; width: 220px; max-width: 100%; }
+  .pa-search input:focus, .pa-select:focus { outline: 2px solid #c4b5fd; background: #fff; }
+  .pa-table { font-size: .85rem; }
+  .pa-table thead th { font-size: .72rem; text-transform: uppercase; letter-spacing: .06em; color: var(--pa-ink-2); font-weight: 700; border-bottom: 1px solid var(--pa-line); white-space: nowrap; background: var(--pa-bg-soft); }
+  .pa-table td { border-color: var(--pa-line); }
+  .pa-table tbody tr:hover > td { --bs-table-bg: #faf9ff; }
+  .pa-table tr.pa-row-inactive > td { --bs-table-bg: #fdecec; color: #6b6b6b; }
+  .pa-table tr.pa-row-inactive > td:first-child { border-left: 4px solid #dc3545; }
+  .pa-table tr.pa-row-draft > td { --bs-table-bg: #fff6e0; }
+  .pa-table tr.pa-row-draft > td:first-child { border-left: 4px solid #f0ad00; }
+  .pa-table tr.pa-row-deleted > td { color: var(--pa-muted); font-style: italic; }
+  .pa-prod { display: flex; align-items: center; gap: .6rem; min-width: 200px; }
+  .pa-prod-name { font-weight: 600; color: var(--pa-ink); text-decoration: none; }
+  a.pa-prod-name:hover { color: #6d28d9; text-decoration: underline; }
+  .pa-prod-cat { font-size: .74rem; color: var(--pa-muted); text-transform: capitalize; }
+  .pa-status { display: inline-flex; gap: .3rem; align-items: center; font-size: .74rem; font-weight: 700; padding: .2rem .55rem; border-radius: 999px; white-space: nowrap; }
+  .pa-status-active { color: var(--pa-good); background: var(--pa-good-bg); }
+  .pa-status-inactive { color: #fff; background: #dc3545; }
+  .pa-status-draft { color: var(--pa-warn); background: var(--pa-warn-bg); }
+  .pa-status-deleted { color: var(--pa-ink-2); background: #f0efec; }
+  .pa-margin { font-weight: 700; padding: .1rem .45rem; border-radius: .4rem; }
+  .pa-margin-high { color: var(--pa-good); background: var(--pa-good-bg); }
+  .pa-margin-mid { color: var(--pa-warn); background: var(--pa-warn-bg); }
+  .pa-margin-low { color: var(--pa-bad); background: var(--pa-bad-bg); }
+  .pa-stock-badge { font-weight: 700; font-size: .74rem; padding: .15rem .5rem; border-radius: 999px; }
+  .pa-stock-out { color: #fff; background: #c62828; }
+  .pa-stock-low { color: var(--pa-warn); background: var(--pa-warn-bg); }
+  .pa-table .pa-spark { width: 90px; height: 26px; margin: 0; }
+  .pa-muted { color: var(--pa-muted); }
+  .pa-none { text-align: center; color: var(--pa-ink-2); padding: 2.5rem 1rem; font-size: .88rem; }
+  .pa-none-sm { padding: .75rem; font-size: .8rem; }
+  .pa-empty { text-align: center; background: var(--pa-card); border: 1px dashed #d6d4cd; border-radius: 1rem; padding: 1.75rem; margin-bottom: 1.25rem; }
+  .pa-empty i { font-size: 2rem; color: #7c3aed; }
+  .pa-empty h5 { margin: .5rem 0 .25rem; font-weight: 700; }
+  .pa-empty p { margin: 0; color: var(--pa-ink-2); font-size: .88rem; }
+  .pa-foot { font-size: .75rem; color: var(--pa-muted); margin-top: 1rem; }
+  @media (max-width: 575px) {
+    .pa-hero { padding: 1.2rem 1rem; }
+    .pa-hero-value { font-size: 2rem; }
+    .pa-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .pa-kpi-value { font-size: 1.25rem; }
+  }
+</style>
+
+<script>
+  (function () {
+    if (typeof Chart === "undefined") return;
+
+    const C = { blue: "#2a78d6", prev: "#a3a29c", green: "#008300", red: "#e34948", grid: "#efeee9", ink2: "#52514e" };
+    const labels = <%= raw day_labels.to_json %>;
+    const prevLabels = <%= raw d[:prev_days].map { |x| x.strftime('%a %-d %b') }.to_json %>;
+    const curLabels = <%= raw d[:days].map { |x| x.strftime('%a %-d %b') }.to_json %>;
+    const daily = <%= raw d[:daily].to_json %>;
+    const inr = (v) => "₹" + Math.round(v).toLocaleString("en-IN");
+    const inrShort = (v) => {
+      const a = Math.abs(v);
+      if (a >= 1e7) return "₹" + (v / 1e7).toFixed(1) + "Cr";
+      if (a >= 1e5) return "₹" + (v / 1e5).toFixed(1) + "L";
+      if (a >= 1e3) return "₹" + (v / 1e3).toFixed(a >= 1e4 ? 0 : 1) + "K";
+      return "₹" + Math.round(v);
+    };
+
+    Chart.defaults.font.family = getComputedStyle(document.body).fontFamily;
+    Chart.defaults.color = C.ink2;
+
+    const tooltip = {
+      backgroundColor: "#1d1d1b", padding: 10, cornerRadius: 8, titleFont: { weight: "700" },
+      boxPadding: 4, usePointStyle: true
+    };
+    const axes = (money) => ({
+      x: { grid: { display: false }, border: { display: false }, ticks: { maxRotation: 0, autoSkipPadding: 12 } },
+      y: { beginAtZero: true, grid: { color: C.grid }, border: { display: false },
+           ticks: { maxTicksLimit: 5, callback: (v) => money ? inrShort(v) : v } }
+    });
+    const softFill = (ctx, hex) => {
+      const { chart } = ctx;
+      const area = chart.chartArea;
+      if (!area) return hex + "22";
+      const g = chart.ctx.createLinearGradient(0, area.top, 0, area.bottom);
+      g.addColorStop(0, hex + "40");
+      g.addColorStop(1, hex + "00");
+      return g;
+    };
+
+    // Daily sales: this period vs previous (same unit, one axis)
+    const dailyEl = document.getElementById("paDaily");
+    if (dailyEl) {
+      new Chart(dailyEl, {
+        type: labels.length > 1 ? "line" : "bar",
+        data: {
+          labels: labels,
+          datasets: [
+            { label: "This period", data: daily.revenue, borderColor: C.blue, borderWidth: 2.5, tension: .35,
+              fill: true, backgroundColor: labels.length > 1 ? (ctx) => softFill(ctx, C.blue) : C.blue,
+              pointRadius: labels.length > 31 ? 0 : 3, pointHoverRadius: 6, pointBackgroundColor: "#fff", pointBorderWidth: 2,
+              borderRadius: 4, maxBarThickness: 60 },
+            { label: "Previous period", data: daily.prev_revenue, borderColor: C.prev, borderWidth: 2, borderDash: [5, 5],
+              tension: .35, pointRadius: 0, pointHoverRadius: 4, fill: false, backgroundColor: "#d8d7d2", borderRadius: 4, maxBarThickness: 60 }
+          ]
+        },
+        options: {
+          responsive: true, maintainAspectRatio: false,
+          interaction: { mode: "index", intersect: false },
+          plugins: {
+            legend: { display: false },
+            tooltip: Object.assign({}, tooltip, {
+              callbacks: {
+                title: (items) => curLabels[items[0].dataIndex],
+                label: (item) => item.datasetIndex === 0
+                  ? " This period: " + inr(item.raw)
+                  : " " + prevLabels[item.dataIndex] + ": " + inr(item.raw)
+              }
+            })
+          },
+          scales: axes(true)
+        }
+      });
+    }
+
+    // Category donut
+    const cats = <%= raw cats.map { |c| { name: c[:name], value: c[:revenue].round(2), color: cat_color[c[:name]] } }.to_json %>;
+    const catsEl = document.getElementById("paCats");
+    if (catsEl && cats.length) {
+      const total = cats.reduce((s, c) => s + c.value, 0);
+      new Chart(catsEl, {
+        type: "doughnut",
+        data: { labels: cats.map((c) => c.name), datasets: [{ data: cats.map((c) => c.value), backgroundColor: cats.map((c) => c.color),
+                borderColor: "#fff", borderWidth: 2, hoverOffset: 8, borderRadius: 4 }] },
+        options: {
+          responsive: true, maintainAspectRatio: false, cutout: "72%",
+          plugins: { legend: { display: false },
+            tooltip: Object.assign({}, tooltip, { callbacks: { label: (i) => " " + inr(i.raw) + " (" + Math.round(i.raw * 100 / total) + "%)" } }) }
+        }
+      });
+    }
+
+    // Top products (horizontal bars, colour = category)
+    const top = <%= raw top.map { |r| { name: r[:name], value: r[:revenue].round(2), qty: r[:qty], category: r[:category], color: cat_color[r[:category]] } }.to_json %>;
+    const topEl = document.getElementById("paTop");
+    if (topEl && top.length) {
+      new Chart(topEl, {
+        type: "bar",
+        data: { labels: top.map((t) => t.name.length > 28 ? t.name.slice(0, 27) + "…" : t.name),
+                datasets: [{ data: top.map((t) => t.value), backgroundColor: top.map((t) => t.color), borderRadius: 4,
+                             borderSkipped: "start", barThickness: 20 }] },
+        options: {
+          indexAxis: "y", responsive: true, maintainAspectRatio: false,
+          plugins: { legend: { display: false },
+            tooltip: Object.assign({}, tooltip, { callbacks: {
+              title: (i) => top[i[0].dataIndex].name,
+              label: (i) => " " + inr(i.raw) + " · " + top[i.dataIndex].qty + " sold",
+              afterLabel: (i) => " " + top[i.dataIndex].category } }) },
+          scales: {
+            x: { beginAtZero: true, grid: { color: C.grid }, border: { display: false }, ticks: { maxTicksLimit: 5, callback: (v) => inrShort(v) } },
+            y: { grid: { display: false }, border: { display: false }, ticks: { color: "#1d1d1b", font: { weight: "600" } } }
+          }
+        }
+      });
+    }
+
+    // Orders per day
+    const ordersEl = document.getElementById("paOrders");
+    if (ordersEl) {
+      new Chart(ordersEl, {
+        type: "bar",
+        data: { labels: labels, datasets: [{ label: "Orders", data: daily.orders, borderRadius: 4, borderSkipped: "bottom", maxBarThickness: 28,
+                backgroundColor: (ctx) => {
+                  const a = ctx.chart.chartArea;
+                  if (!a) return "#6250d6";
+                  const g = ctx.chart.ctx.createLinearGradient(0, a.top, 0, a.bottom);
+                  g.addColorStop(0, "#6250d6"); g.addColorStop(1, "#9085e9"); return g;
+                } }] },
+        options: {
+          responsive: true, maintainAspectRatio: false,
+          plugins: { legend: { display: false },
+            tooltip: Object.assign({}, tooltip, { callbacks: {
+              title: (i) => curLabels[i[0].dataIndex],
+              label: (i) => " " + i.raw + " orders · " + daily.units[i.dataIndex] + " units" } }) },
+          scales: axes(false)
+        }
+      });
+    }
+
+    // Profit per day (green above zero, red below)
+    const profitEl = document.getElementById("paProfit");
+    if (profitEl) {
+      new Chart(profitEl, {
+        type: "bar",
+        data: { labels: labels, datasets: [{ label: "Est. profit", data: daily.profit, borderRadius: 4, maxBarThickness: 28,
+                backgroundColor: daily.profit.map((v) => v < 0 ? C.red : "#1baf7a") }] },
+        options: {
+          responsive: true, maintainAspectRatio: false,
+          plugins: { legend: { display: false },
+            tooltip: Object.assign({}, tooltip, { callbacks: {
+              title: (i) => curLabels[i[0].dataIndex],
+              label: (i) => " Profit: " + inr(i.raw) + " on " + inr(daily.revenue[i.dataIndex]) + " sales" } }) },
+          scales: axes(true)
+        }
+      });
+    }
+
+    // Table search + status filter
+    const search = document.getElementById("paSearch");
+    const statusSel = document.getElementById("paStatusFilter");
+    const rows = Array.from(document.querySelectorAll("#paTable tbody tr"));
+    const noMatch = document.getElementById("paNoMatch");
+    const applyFilter = () => {
+      const q = (search.value || "").trim().toLowerCase();
+      const st = statusSel.value;
+      let shown = 0;
+      rows.forEach((tr) => {
+        const okName = !q || tr.dataset.name.includes(q);
+        const okStatus = !st || (st === "sold" ? tr.dataset.sold === "true" : st === "unsold" ? tr.dataset.sold !== "true" : tr.dataset.status === st);
+        const show = okName && okStatus;
+        tr.hidden = !show;
+        if (show) shown++;
+      });
+      noMatch.hidden = shown > 0;
+    };
+    if (search) search.addEventListener("input", applyFilter);
+    if (statusSel) statusSel.addEventListener("change", applyFilter);
+  })();
+</script>

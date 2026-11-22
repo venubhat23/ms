@@ -294,11 +294,17 @@ class Admin::ProductsController < Admin::ApplicationController
                    'active'
                  end
 
-    @product.update(status: new_status)
-
-    respond_to do |format|
-      format.json { render json: { status: @product.status, message: "Product #{@product.status} successfully" } }
-      format.html { redirect_to admin_products_path, notice: "Product #{@product.status} successfully" }
+    if @product.update(status: new_status)
+      respond_to do |format|
+        format.json { render json: { status: @product.status, message: "Product #{@product.status} successfully" } }
+        format.html { redirect_to admin_products_path, notice: "Product #{@product.status} successfully" }
+      end
+    else
+      error = @product.errors.full_messages.to_sentence
+      respond_to do |format|
+        format.json { render json: { status: @product.status_was, message: "Could not update #{@product.name}: #{error}" }, status: :unprocessable_entity }
+        format.html { redirect_to admin_products_path, alert: "Could not update #{@product.name}: #{error}" }
+      end
     end
   end
 

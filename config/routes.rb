@@ -668,6 +668,7 @@ Rails.application.routes.draw do
     get 'store_analytics/comparison', to: 'store_analytics#comparison', as: 'store_analytics_comparison'
     get 'store_analytics/top_products', to: 'store_analytics#top_products', as: 'store_analytics_top_products'
     get 'store_analytics/peak_hours', to: 'store_analytics#peak_hours', as: 'store_analytics_peak_hours'
+    get 'product_analysis', to: 'product_analysis#index', as: 'product_analysis'
     get 'traffic_analytics', to: 'traffic_analytics#index', as: 'traffic_analytics'
     get 'traffic_analytics/journey', to: 'traffic_analytics#journey', as: 'traffic_analytics_journey'
     get 'traffic_analytics/export', to: 'traffic_analytics#export', as: 'traffic_analytics_export'

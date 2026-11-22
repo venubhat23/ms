@@ -207,6 +207,9 @@ class Admin::Settings::UserRolesController < Admin::Settings::BaseController
       'Import & Export' => [
         { key: 'imports', name: 'Import Data' }
       ],
+      'Product Analysis' => [
+        { key: 'product_analysis', name: 'Product Analysis' }
+      ],
       'Store Analytics' => [
         { key: 'store_analytics_comparison', name: 'Comparison' },
         { key: 'store_analytics_top_products', name: 'Top Products' },

@@ -1,4 +1,10 @@
 <style>
+  /* Inactive / draft products stand out in the list */
+  .table > tbody > tr.pm-row-inactive > td { --bs-table-bg: #fdecec; --bs-table-hover-bg: #f9dede; color: #6b6b6b; }
+  .table > tbody > tr.pm-row-inactive > td:first-child { border-left: 4px solid #dc3545; }
+  .table > tbody > tr.pm-row-inactive img { filter: grayscale(1); opacity: .6; }
+  .table > tbody > tr.pm-row-draft > td { --bs-table-bg: #fff6e0; --bs-table-hover-bg: #fdefc9; }
+  .table > tbody > tr.pm-row-draft > td:first-child { border-left: 4px solid #f0ad00; }
   .pm-hero {
     background: linear-gradient(135deg, #4f46e5 0%, #7c3aed 55%, #db2777 100%);
     border-radius: 1rem; color: #fff; padding: 1.75rem 2rem; position: relative; overflow: hidden;
@@ -277,6 +283,36 @@
       document.getElementById('bulkActionForm').submit();
     });
   });
+
+  // Per-row Activate / Inactivate (the table sits inside the bulk form, so
+  // this is a fetch, not a nested form).
+  document.querySelectorAll('.product-status-toggle').forEach(btn => {
+    btn.addEventListener('click', function() {
+      const active = this.dataset.active === 'true';
+      const name = this.dataset.productName;
+      const msg = active
+        ? 'Make "' + name + '" inactive?\n\nIt will be hidden from the website and the phone app. Stock and past orders are not touched.'
+        : 'Make "' + name + '" active?\n\nIt will show again on the website and the phone app.';
+      if (!confirm(msg)) return;
+
+      const token = document.querySelector('meta[name="csrf-token"]')?.content;
+      this.disabled = true;
+      fetch(this.dataset.url, {
+        method: 'PATCH',
+        headers: { 'X-CSRF-Token': token, 'Accept': 'application/json' },
+        credentials: 'same-origin'
+      })
+        .then(r => r.json().then(data => ({ ok: r.ok, data })))
+        .then(({ ok, data }) => {
+          if (!ok) throw new Error(data.message || 'Could not change status');
+          window.location.reload();
+        })
+        .catch(err => {
+          alert(err.message || 'Could not change status');
+          this.disabled = false;
+        });
+    });
+  });
 });
 </script>
 
@@ -360,7 +396,7 @@
                 <%# .to_json never escapes apostrophes, which would otherwise break out of
                     this single-quoted HTML attribute for any name like "Farmer's Choice" —
                     ' is a valid JSON escape for it that stays inert as HTML text. %>
-                <tr data-product-id="<%= product.id %>"
+                <tr data-product-id="<%= product.id %>" class="<%= 'pm-row-inactive' if product.status == 'inactive' %><%= 'pm-row-draft' if product.status == 'draft' %>"
                     data-product='<%= {
                       id: product.id, name: product.name, price: product.price.to_f,
                       buying_price: product.buying_price.to_f, stock: product.stock.to_i,
@@ -505,6 +541,16 @@
                     <% end %>
                   </td>
                   <td class="align-middle">
+                    <div class="d-flex align-items-center gap-1">
+                    <% is_active = product.status == 'active' %>
+                    <button type="button"
+                            class="btn btn-sm <%= is_active ? 'btn-outline-warning' : 'btn-outline-success' %> product-status-toggle text-nowrap"
+                            data-url="<%= toggle_status_admin_product_path(product, format: :json) %>"
+                            data-product-name="<%= product.name %>"
+                            data-active="<%= is_active %>"
+                            title="<%= is_active ? 'Make inactive (hide from store & app)' : 'Make active (show in store & app)' %>">
+                      <i class="bi <%= is_active ? 'bi-pause-circle' : 'bi-play-circle' %> me-1"></i><%= is_active ? 'Inactivate' : 'Activate' %>
+                    </button>
                     <div class="dropdown">
                       <button class="btn btn-sm btn-outline-secondary dropdown-toggle" type="button" data-bs-toggle="dropdown">
                         <i class="bi bi-three-dots"></i>
@@ -540,6 +586,7 @@
                           <% end %>
                         </li>
                       </ul>
+                    </div>
                     </div>
                   </td>
                 </tr>

@@ -468,6 +468,27 @@
       </ul>
     </div>
 
+    <!-- Product Analysis -->
+    <% if current_user.has_sidebar_permission?('product_analysis') %>
+    <div class="nav-section">
+      <div class="nav-section-title">Product Analysis</div>
+      <ul class="nav-menu">
+        <li class="nav-item">
+          <%= link_to admin_product_analysis_path, class: "nav-link-modern #{'active' if request.path.start_with?('/admin/product_analysis')}" do %>
+            <div class="nav-icon-modern">
+              <div class="icon-bg gradient-orange">
+                <i class="bi bi-pie-chart-fill"></i>
+              </div>
+            </div>
+            <span class="nav-text">Product Analysis</span>
+            <span class="badge rounded-pill ms-auto" style="background:linear-gradient(135deg,#ff8a00,#e52e71);font-size:.6rem;letter-spacing:.04em;">NEW</span>
+            <div class="nav-indicator"></div>
+          <% end %>
+        </li>
+      </ul>
+    </div>
+    <% end %>
+
     <!-- Bookings Section -->
     <% if current_user.has_sidebar_permission?('bookings') || current_user.has_sidebar_permission?('stores') || current_user.has_sidebar_permission?('stock_transfers') %>
     <div class="nav-section">

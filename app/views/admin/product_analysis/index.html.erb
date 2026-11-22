@@ -382,10 +382,9 @@
                   </div>
                 </td>
                 <td data-sort-value="<%= r[:status] %>">
-                  <% case r[:status] %>
-                  <% when "active" %><span class="pa-status pa-status-active"><i class="bi bi-check-circle-fill"></i> Active</span>
-                  <% when "inactive" %><span class="pa-status pa-status-inactive"><i class="bi bi-pause-circle-fill"></i> Inactive</span>
-                  <% when "draft" %><span class="pa-status pa-status-draft"><i class="bi bi-pencil-fill"></i> Draft</span>
+                  <% if r[:status] == "active" %><span class="pa-status pa-status-active"><i class="bi bi-check-circle-fill"></i> Active</span>
+                  <% elsif r[:status] == "inactive" %><span class="pa-status pa-status-inactive"><i class="bi bi-pause-circle-fill"></i> Inactive</span>
+                  <% elsif r[:status] == "draft" %><span class="pa-status pa-status-draft"><i class="bi bi-pencil-fill"></i> Draft</span>
                   <% else %><span class="pa-status pa-status-deleted"><i class="bi bi-trash"></i> Deleted</span>
                   <% end %>
                 </td>

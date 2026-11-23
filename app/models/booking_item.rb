@@ -2,6 +2,11 @@ class BookingItem < ApplicationRecord
   belongs_to :booking, counter_cache: true
   belongs_to :product
   belongs_to :product_variant, optional: true
+  has_many :credit_note_items, dependent: :restrict_with_error
+
+  # Overrides the stock-movement note when restore_product_stock runs for a
+  # credit-note return instead of a removed line.
+  attr_accessor :restock_note
 
   validates :quantity, presence: true, numericality: { greater_than: 0 }
   validates :price, presence: true, numericality: { greater_than_or_equal_to: 0 }
@@ -17,6 +22,23 @@ class BookingItem < ApplicationRecord
 
   def calculate_total
     self.total = quantity * price
+  end
+
+  # Unit price actually charged for this line (no per-line discounts here).
+  def discounted_unit_price
+    price.to_f
+  end
+
+  # Put `qty` units of this line back into stock because the customer returned
+  # them (Credit Note). Reuses restore_product_stock on a throwaway copy of the
+  # line, so the booking line itself is not changed.
+  def restock_return!(qty, note: nil)
+    return if qty.to_f <= 0
+
+    returned = BookingItem.new(booking: booking, product_id: product_id,
+                               product_variant_id: product_variant_id, quantity: qty)
+    returned.restock_note = note
+    returned.send(:restore_product_stock)
   end
 
   # Effective GST % for this line — the single rule used by Booking totals
@@ -325,7 +347,7 @@ class BookingItem < ApplicationRecord
       quantity: quantity.to_f,
       stock_before: current_stock,
       stock_after: new_stock,
-      notes: "Stock restored from cancelled booking item: #{product.name} (Qty: #{quantity})"
+      notes: restock_note.presence || "Stock restored from cancelled booking item: #{product.name} (Qty: #{quantity})"
     ).save!(validate: false)
 
     adjust_variant_stock!(quantity.to_f)

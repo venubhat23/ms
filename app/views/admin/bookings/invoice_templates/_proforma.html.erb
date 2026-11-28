@@ -107,6 +107,9 @@
         <% if (booking.customer_phone || booking.customer&.mobile).present? %>
           <div>Mob:<%= booking.customer_phone || booking.customer&.mobile %></div>
         <% end %>
+        <% if booking.try(:customer_gstin).present? %>
+          <div>GSTIN: <%= booking.customer_gstin %></div>
+        <% end %>
         <% if booking.customer&.gst_no.present? %>
           <div><strong>GSTIN/UIN:</strong> <%= booking.customer.gst_no %></div>
           <div><strong>State Name:</strong> Karnataka, Code: 29</div>
@@ -118,6 +121,9 @@
         <div style="line-height:1.5;"><%= booking.delivery_address || booking.customer&.address %></div>
         <% if (booking.customer_phone || booking.customer&.mobile).present? %>
           <div>Mob:<%= booking.customer_phone || booking.customer&.mobile %></div>
+        <% end %>
+        <% if booking.try(:customer_gstin).present? %>
+          <div>GSTIN: <%= booking.customer_gstin %></div>
         <% end %>
         <% if booking.customer&.gst_no.present? %>
           <div><strong>GSTIN/UIN:</strong> <%= booking.customer.gst_no %></div>

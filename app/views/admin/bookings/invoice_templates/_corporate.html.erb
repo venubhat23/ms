@@ -64,7 +64,7 @@
 
   <div class="meta-band">
     <div class="m-item"><span class="m-label">Invoice Date:</span><span><%= Date.current.strftime('%d %B %Y') %></span></div>
-    <div class="m-item"><span class="m-label">Due Date:</span><span><%= (Date.current + 30.days).strftime('%d %B %Y') %></span></div>
+    <div class="m-item"><span class="m-label">Due Date:</span><span><%= SystemSetting.invoice_due_date_for(Date.current).strftime('%d %B %Y') %></span></div>
     <div class="m-item"><span class="m-label">Payment Status:</span><span style="font-weight:bold;color:<%= booking.payment_status_paid? ? '#155724' : '#721c24' %>;"><%= booking.payment_status_paid? ? 'PAID' : 'PENDING' %></span></div>
   </div>
 
@@ -77,6 +77,9 @@
         <div style="color:#555;line-height:1.5;"><%= booking.delivery_address || booking.customer&.address %></div>
         <% if (booking.customer_phone || booking.customer&.mobile).present? %>
           <div style="margin-top:4px;"><strong>Mobile:</strong> <%= booking.customer_phone || booking.customer&.mobile %></div>
+        <% end %>
+        <% if booking.try(:customer_gstin).present? %>
+          <div style="margin-top:4px;">GSTIN: <%= booking.customer_gstin %></div>
         <% end %>
       </div>
       <div class="addr-box">

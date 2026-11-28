@@ -701,6 +701,8 @@ Rails.application.routes.draw do
     get 'reports/performance', to: 'reports#performance'
     get 'reports/enhanced_sales', to: 'reports#enhanced_sales'
     get 'reports/gstr1', to: 'reports#gstr1', as: 'reports_gstr1'
+    get 'reports/product_sales', to: 'reports#product_sales', as: 'reports_product_sales'
+    get 'reports/customer_bookings', to: 'reports#customer_bookings', as: 'reports_customer_bookings'
 
     # Returns & accounting: credit notes, debit notes, manual journals
     resources :credit_notes, only: [:index, :new, :create, :show] do
@@ -718,6 +720,17 @@ Rails.application.routes.draw do
     end
     resources :ledger_accounts, only: [:index, :show, :create, :update, :destroy] do
       member { patch :toggle_active }
+    end
+    # Accountant: Balance Sheet — bank-style register (sales receipts in, purchase receipts + manual journals out)
+    get 'balance_sheet', to: 'balance_sheet#index', as: :balance_sheet
+    # Accountant: Sales Receipts (auto-created when a booking is marked paid)
+    resources :sales_receipts, only: [:index, :show, :new, :create] do
+      collection { get :lookup_booking }
+      member { patch :update_bank_info }
+    end
+    # Accountant: Purchase Receipts (auto-created with every vendor purchase)
+    resources :purchase_receipts, only: [:index, :show, :new, :create] do
+      member { patch :update_bank_info }
     end
     get 'reports/profit_loss',    to: 'reports#profit_loss',    as: 'reports_profit_loss'
 

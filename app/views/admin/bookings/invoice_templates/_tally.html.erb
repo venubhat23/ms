@@ -81,6 +81,9 @@
         <% if (booking.customer_phone || booking.customer&.mobile).present? %>
           <div>Mob:<%= booking.customer_phone || booking.customer&.mobile %></div>
         <% end %>
+        <% if booking.try(:customer_gstin).present? %>
+          <div>GSTIN: <%= booking.customer_gstin %></div>
+        <% end %>
       </td>
       <td style="width:50%;padding:8px;vertical-align:top;font-size:11px;">
         <div style="color:#555;margin-bottom:3px;">Buyer (Bill to)</div>
@@ -88,6 +91,9 @@
         <div style="line-height:1.5;"><%= booking.delivery_address || booking.customer&.address %></div>
         <% if (booking.customer_phone || booking.customer&.mobile).present? %>
           <div>Mob:<%= booking.customer_phone || booking.customer&.mobile %></div>
+        <% end %>
+        <% if booking.try(:customer_gstin).present? %>
+          <div>GSTIN: <%= booking.customer_gstin %></div>
         <% end %>
       </td>
     </tr>

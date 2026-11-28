@@ -37,6 +37,7 @@
           <p class="mb-1"><strong>Name:</strong> <%= @booking.customer_name || @booking.customer&.display_name || 'Customer Name' %></p>
           <p class="mb-1"><strong>Address:</strong> <%= @booking.delivery_address || 'Customer Address' %></p>
           <p class="mb-1"><strong>Ph:</strong> <%= @booking.customer_phone || @booking.customer&.mobile || '+91 XXXXXXXXXX' %></p>
+          <% if @booking.try(:customer_gstin).present? %><p class="mb-1"><strong>GSTIN:</strong> <%= @booking.customer_gstin %></p><% end %>
         </div>
       </div>
       <div class="col-6">

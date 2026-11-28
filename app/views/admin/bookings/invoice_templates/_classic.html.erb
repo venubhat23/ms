@@ -71,7 +71,7 @@
     <tr>
       <td>Invoice No.: <span><%= booking.invoice_number || booking.booking_number %></span></td>
       <td>Invoice Date: <span><%= Date.current.strftime('%d/%m/%Y') %></span></td>
-      <td>Due Date: <span><%= (Date.current + 30.days).strftime('%d/%m/%Y') %></span></td>
+      <td>Due Date: <span><%= SystemSetting.invoice_due_date_for(Date.current).strftime('%d/%m/%Y') %></span></td>
     </tr>
   </table>
 
@@ -85,6 +85,9 @@
         <div><%= booking.delivery_address || booking.customer&.address %></div>
         <% if (booking.customer_phone || booking.customer&.mobile).present? %>
           <div style="font-size:11px;color:#666;">Mobile: <%= booking.customer_phone || booking.customer&.mobile %></div>
+        <% end %>
+        <% if booking.try(:customer_gstin).present? %>
+          <div style="font-size:11px;color:#666;">GSTIN: <%= booking.customer_gstin %></div>
         <% end %>
       </td>
       <td style="width:50%;vertical-align:top;padding:0 0 0 8px;">

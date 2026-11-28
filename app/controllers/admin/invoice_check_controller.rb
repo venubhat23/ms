@@ -196,7 +196,7 @@ class Admin::InvoiceCheckController < ApplicationController
       customer: customer,
       invoice_number: invoice_number,
       invoice_date: Date.new(year, month, -1), # Last day of the month
-      due_date: Date.new(year, month, -1) + 30.days,
+      due_date: SystemSetting.invoice_due_date_for(Date.new(year, month, -1)),
       total_amount: total_amount,
       subtotal: total_amount,
       tax_amount: 0,

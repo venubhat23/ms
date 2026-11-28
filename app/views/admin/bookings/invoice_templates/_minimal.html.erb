@@ -68,6 +68,9 @@
       <% if (booking.customer_phone || booking.customer&.mobile).present? %>
         <div class="addr-detail"><%= booking.customer_phone || booking.customer&.mobile %></div>
       <% end %>
+      <% if booking.try(:customer_gstin).present? %>
+        <div class="addr-detail">GSTIN: <%= booking.customer_gstin %></div>
+      <% end %>
     </div>
     <div class="addr-col">
       <div class="addr-label">Shipped To</div>
@@ -77,7 +80,7 @@
     <div class="addr-col">
       <div class="addr-label">Payment Details</div>
       <div style="font-size:11px;color:#555;line-height:1.8;">
-        <strong>Due:</strong> <%= (Date.current + 30.days).strftime('%d %b %Y') %><br/>
+        <strong>Due:</strong> <%= SystemSetting.invoice_due_date_for(Date.current).strftime('%d %b %Y') %><br/>
         <strong>Amount:</strong> ₹ <%= number_with_delimiter(sprintf('%.2f', final_total), delimiter: ',') %><br/>
         <strong>Received:</strong> ₹ <%= booking.payment_status_paid? ? number_with_delimiter(final_total.round(2), delimiter: ',') : '0.00' %>
       </div>

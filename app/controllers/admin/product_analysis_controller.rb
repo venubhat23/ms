@@ -8,8 +8,8 @@
 # switching ranges back and forth is cheap.
 #
 # "Sales" = booking_items.total (falls back to quantity * price) on bookings
-# that are not draft / cancelled / returned. Cost = variant buying_price, or
-# the product's buying_price when the variant has none.
+# that are not draft / cancelled / returned. Profit only counts lines whose
+# buying price is known (see UNIT_COST_SQL); the rest is reported separately.
 class Admin::ProductAnalysisController < Admin::ApplicationController
   RANGES = {
     "today" => ["Today", 1],
@@ -23,6 +23,10 @@ class Admin::ProductAnalysisController < Admin::ApplicationController
   CACHE_TTL = 60.seconds
   CACHE = LocalTtlCache.new
   LOCAL_DATE = "(bookings.created_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Kolkata')".freeze
+  # Buying price per unit: the ordered size's, else (most older orders were
+  # saved without a size) the product's size whose selling price is closest
+  # to the price charged, else the product's own buying price. 0 = unknown.
+  UNIT_COST_SQL = "COALESCE(NULLIF(pv.buying_price, 0), gv.buying_price, NULLIF(p.buying_price, 0), 0)".freeze
 
   def index
     @range = RANGES.key?(params[:range]) ? params[:range] : DEFAULT_RANGE
@@ -49,12 +53,20 @@ class Admin::ProductAnalysisController < Admin::ApplicationController
              (#{LOCAL_DATE})::date AS day,
              SUM(COALESCE(bi.quantity, 0)) AS qty,
              SUM(COALESCE(bi.total, COALESCE(bi.quantity, 0) * COALESCE(bi.price, 0))) AS revenue,
-             SUM(COALESCE(bi.quantity, 0) * COALESCE(NULLIF(pv.buying_price, 0), p.buying_price, 0)) AS cost,
-             COUNT(DISTINCT bookings.id) AS orders
+             SUM(COALESCE(bi.quantity, 0) * #{UNIT_COST_SQL}) AS cost,
+             COUNT(DISTINCT bookings.id) AS orders,
+             SUM(CASE WHEN #{UNIT_COST_SQL} > 0
+                      THEN COALESCE(bi.total, COALESCE(bi.quantity, 0) * COALESCE(bi.price, 0)) ELSE 0 END) AS costed_revenue
       FROM booking_items bi
       JOIN bookings ON bookings.id = bi.booking_id
       LEFT JOIN products p ON p.id = bi.product_id
       LEFT JOIN product_variants pv ON pv.id = bi.product_variant_id
+      LEFT JOIN LATERAL (
+        SELECT v.buying_price FROM product_variants v
+        WHERE v.product_id = bi.product_id AND v.buying_price > 0
+        ORDER BY ABS(v.selling_price - COALESCE(bi.price, 0)), v.id
+        LIMIT 1
+      ) gv ON bi.product_variant_id IS NULL
       WHERE bookings.created_at BETWEEN ? AND ?
         AND COALESCE(bookings.status, '') NOT IN (#{excluded})
       GROUP BY bi.product_id, day
@@ -105,16 +117,19 @@ class Admin::ProductAnalysisController < Admin::ApplicationController
     prev_days = (@prev_from..@prev_to).to_a
     current = ->(d) { d >= @from_date }
 
-    per_product = Hash.new { |h, k| h[k] = { qty: 0.0, revenue: 0.0, cost: 0.0, orders: 0, prev_revenue: 0.0, prev_qty: 0.0, daily: Hash.new(0.0) } }
+    per_product = Hash.new { |h, k| h[k] = { qty: 0.0, revenue: 0.0, cost: 0.0, costed: 0.0, orders: 0, prev_revenue: 0.0, prev_qty: 0.0, daily: Hash.new(0.0) } }
     daily_rev = Hash.new(0.0)
     daily_qty = Hash.new(0.0)
     daily_cost = Hash.new(0.0)
+    daily_costed = Hash.new(0.0)
 
-    item_rows.each do |pid, day, qty, revenue, cost, orders|
+    item_rows.each do |pid, day, qty, revenue, cost, orders, costed|
       day = day.is_a?(Date) ? day : Date.parse(day.to_s)
       qty = qty.to_f
       revenue = revenue.to_f
       cost = cost.to_f
+      costed = costed.to_f
+      daily_costed[day] += costed
       daily_rev[day] += revenue
       daily_qty[day] += qty
       daily_cost[day] += cost
@@ -123,6 +138,7 @@ class Admin::ProductAnalysisController < Admin::ApplicationController
         row[:qty] += qty
         row[:revenue] += revenue
         row[:cost] += cost
+        row[:costed] += costed
         row[:orders] += orders.to_i
         row[:daily][day] += revenue
       else
@@ -145,6 +161,8 @@ class Admin::ProductAnalysisController < Admin::ApplicationController
     prev_revenue = sum.(daily_rev, prev_days)
     cost = sum.(daily_cost, cur_days)
     prev_cost = sum.(daily_cost, prev_days)
+    costed = sum.(daily_costed, cur_days)
+    prev_costed = sum.(daily_costed, prev_days)
     orders = sum.(daily_orders, cur_days)
     prev_orders = sum.(daily_orders, prev_days)
     units = sum.(daily_qty, cur_days)
@@ -157,8 +175,9 @@ class Admin::ProductAnalysisController < Admin::ApplicationController
       avg_daily = s[:qty] / @days
       {
         **p,
-        qty: s[:qty], revenue: s[:revenue], cost: s[:cost], profit: s[:revenue] - s[:cost],
-        margin: s[:revenue].positive? ? ((s[:revenue] - s[:cost]) * 100 / s[:revenue]) : nil,
+        qty: s[:qty], revenue: s[:revenue], cost: s[:cost],
+        profit: s[:costed].positive? ? s[:costed] - s[:cost] : nil,
+        margin: s[:costed].positive? ? ((s[:costed] - s[:cost]) * 100 / s[:costed]) : nil,
         orders: s[:orders], prev_revenue: s[:prev_revenue],
         change: pct(s[:revenue], s[:prev_revenue]),
         spark: cur_days.map { |d| s[:daily][d].round(2) },
@@ -169,9 +188,10 @@ class Admin::ProductAnalysisController < Admin::ApplicationController
     (per_product.keys - products.keys).each do |pid|
       s = per_product[pid]
       next if s[:revenue].zero? && s[:prev_revenue].zero?
-      table << { id: pid, name: "Deleted product ##{pid}", status: "deleted", category: "Uncategorised", stock: 0,
-                 qty: s[:qty], revenue: s[:revenue], cost: s[:cost], profit: s[:revenue] - s[:cost],
-                 margin: s[:revenue].positive? ? ((s[:revenue] - s[:cost]) * 100 / s[:revenue]) : nil,
+      table << { id: pid, name: pid.zero? ? "Items without a product" : "Deleted product ##{pid}", status: "deleted", category: "Uncategorised", stock: 0,
+                 qty: s[:qty], revenue: s[:revenue], cost: s[:cost],
+                 profit: s[:costed].positive? ? s[:costed] - s[:cost] : nil,
+                 margin: s[:costed].positive? ? ((s[:costed] - s[:cost]) * 100 / s[:costed]) : nil,
                  orders: s[:orders], prev_revenue: s[:prev_revenue], change: pct(s[:revenue], s[:prev_revenue]),
                  spark: cur_days.map { |d| s[:daily][d].round(2) }, days_left: nil }
     end
@@ -202,8 +222,9 @@ class Admin::ProductAnalysisController < Admin::ApplicationController
         orders: orders, prev_orders: prev_orders,
         units: units, prev_units: prev_units,
         aov: orders.positive? ? revenue / orders : 0, prev_aov: prev_orders.positive? ? prev_revenue / prev_orders : 0,
-        profit: revenue - cost, prev_profit: prev_revenue - prev_cost,
-        margin: revenue.positive? ? (revenue - cost) * 100 / revenue : nil,
+        profit: costed - cost, prev_profit: prev_costed - prev_cost,
+        margin: costed.positive? ? (costed - cost) * 100 / costed : nil,
+        uncosted_revenue: revenue - costed,
         customers: cur_customers, prev_customers: prev_customers,
         cancelled: cancelled, prev_cancelled: prev_cancelled,
         cancel_rate: (orders + cancelled).positive? ? cancelled * 100.0 / (orders + cancelled) : 0,
@@ -219,7 +240,7 @@ class Admin::ProductAnalysisController < Admin::ApplicationController
         orders: cur_days.map { |d| daily_orders[d] },
         prev_orders: prev_days.map { |d| daily_orders[d] },
         units: cur_days.map { |d| daily_qty[d].round(2) },
-        profit: cur_days.map { |d| (daily_rev[d] - daily_cost[d]).round(2) }
+        profit: cur_days.map { |d| (daily_costed[d] - daily_cost[d]).round(2) }
       },
       table: table,
       categories: categories,

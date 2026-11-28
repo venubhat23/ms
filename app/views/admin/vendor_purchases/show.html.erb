@@ -27,6 +27,12 @@
         Mark Complete
       <% end %>
     <% end %>
+    <% if (receipt = @vendor_purchase.purchase_receipt) %>
+      <%= link_to admin_purchase_receipt_path(receipt), class: "btn btn-outline-warning" do %>
+        <i class="bi bi-receipt-cutoff me-1"></i>
+        Receipt <%= receipt.receipt_number %><% if receipt.bank_info_complete? %> <i class="bi bi-check-circle-fill text-success"></i><% end %>
+      <% end %>
+    <% end %>
   </div>
 </div>
 

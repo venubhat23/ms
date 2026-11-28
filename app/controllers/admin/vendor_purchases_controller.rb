@@ -5,7 +5,7 @@ class Admin::VendorPurchasesController < Admin::ApplicationController
   layout 'application'
 
   def index
-    @vendor_purchases = VendorPurchase.includes(:vendor, :vendor_purchase_items, :products, :vendor_invoice)
+    @vendor_purchases = VendorPurchase.includes(:vendor, :vendor_purchase_items, :products, :vendor_invoice, :purchase_receipt)
                                      .recent
     @vendor_purchases = @vendor_purchases.joins(:vendor).where('vendors.name ILIKE ?', "%#{params[:search]}%") if params[:search].present?
     @vendor_purchases = @vendor_purchases.where(vendor_id: params[:vendor_id]) if params[:vendor_id].present?
@@ -370,7 +370,7 @@ class Admin::VendorPurchasesController < Admin::ApplicationController
   end
 
   def vendor_purchase_params
-    params.require(:vendor_purchase).permit(:vendor_id, :purchase_date, :notes, :status, :paid_amount,
+    params.require(:vendor_purchase).permit(:vendor_id, :purchase_date, :notes, :status, :paid_amount, :payment_mode,
       vendor_purchase_items_attributes: [
         :id, :product_id, :product_variant_id, :quantity, :purchase_price, :selling_price, :_destroy
       ]

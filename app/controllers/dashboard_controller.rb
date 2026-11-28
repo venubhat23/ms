@@ -236,31 +236,76 @@ class DashboardController < ApplicationController
   # E-commerce dashboard — main load method
   # ---------------------------------------------------------------------------
 
+  # The counters entry is keyed per timeframe (see #dashboard_counters_key),
+  # so it is added to the batch read at request time.
   DASHBOARD_CACHE_KEYS = %w[
-    dashboard:counters dashboard:category_performance dashboard:daily_sales_90d
+    dashboard:category_performance dashboard:daily_sales_90d
     dashboard:monthly_revenue_trend dashboard:top_customers dashboard:top_products_revenue
     dashboard:recent_bookings dashboard:low_stock_items
   ].freeze
+
+  # Top-right timeframe dropdown. 'all_time' (the default) keeps the classic
+  # lifetime totals; the others scope the order/revenue/customer figures to the
+  # period and compare growth against the previous equivalent period.
+  DASHBOARD_TIMEFRAMES = {
+    'all_time'     => 'All Time',
+    'today'        => 'Today',
+    'this_week'    => 'This Week',
+    'this_month'   => 'This Month',
+    'last_month'   => 'Last Month',
+    'this_quarter' => 'This Quarter'
+  }.freeze
+
+  def set_dashboard_timeframe
+    @timeframe = DASHBOARD_TIMEFRAMES.key?(params[:timeframe]) ? params[:timeframe] : 'all_time'
+    @timeframe_label = DASHBOARD_TIMEFRAMES[@timeframe]
+    now = Time.current
+    @period_range, @prev_period_range, @prev_period_label =
+      case @timeframe
+      when 'today'        then [now.all_day,           1.day.ago.all_day,        'yesterday']
+      when 'this_week'    then [now.all_week,          1.week.ago.all_week,      'last week']
+      when 'this_month'   then [now.all_month,         1.month.ago.all_month,    'last month']
+      when 'last_month'   then [1.month.ago.all_month, 2.months.ago.all_month,   'previous month']
+      when 'this_quarter' then [now.all_quarter,       3.months.ago.all_quarter, 'last quarter']
+      else                     [nil,                   nil,                      'last month']
+      end
+    # Sub-figures labelled by period ("new this month" etc.) fall back to the
+    # current month when viewing all-time totals.
+    @sub_period_range = @period_range || now.all_month
+    @sub_period_label = @period_range ? @timeframe_label : 'This Month'
+  end
+
+  # Bookings created in the selected period (all bookings for all-time).
+  def period_bookings
+    @period_range ? Booking.where(created_at: @period_range) : Booking.all
+  end
+
+  # Date is part of the key so "today"/"this week" never serve yesterday's figures.
+  def dashboard_counters_key
+    "dashboard:counters:#{@timeframe}:#{Date.current.iso8601}"
+  end
 
   # Rails.cache.fetch, but served from the request's single read_multi batch
   # when present (Solid Cache = one DB round trip per read; the dashboard
   # needs 8 entries, so batching them turns 8 round trips into 1).
   def dashboard_cache_fetch(key, **options, &block)
-    @dashboard_cache_batch ||= Rails.cache.read_multi(*DASHBOARD_CACHE_KEYS)
+    @dashboard_cache_batch ||= Rails.cache.read_multi(*DASHBOARD_CACHE_KEYS, dashboard_counters_key)
     return @dashboard_cache_batch[key] if @dashboard_cache_batch.key?(key)
 
     Rails.cache.fetch(key, **options, &block)
   end
 
   def load_ecommerce_dashboard_data
+    set_dashboard_timeframe
     today = Date.current
+    Rails.cache.delete(dashboard_counters_key) if params[:refresh].present?
 
     # ~20 counter/aggregate queries bundled into a single cache entry. TTL is
     # long relative to typical browsing sessions because each cache MISS costs
     # ~15-20s on our current (remote, high-latency) DB connection — a short TTL
     # just means more visitors eat that cold-start cost. Trade-off: counters can
     # be up to 15 min stale.
-    counters = dashboard_cache_fetch('dashboard:counters', expires_in: 15.minutes) do
+    counters = dashboard_cache_fetch(dashboard_counters_key, expires_in: 15.minutes) do
       compute_dashboard_counters(today)
     end
     counters.each { |key, value| instance_variable_set(:"@#{key}", value) }
@@ -339,7 +384,7 @@ class DashboardController < ApplicationController
     h[:active_categories] = Category.where(status: true).count
 
     # ── Booking counts by status (4 queries → 1) ──────────────────────────────
-    h[:booking_counts] = Booking.group(:status).count
+    h[:booking_counts] = period_bookings.group(:status).count
     h[:total_bookings] = h[:booking_counts].values.sum
     # Booking has no literal "pending" status — draft and
     # ordered_and_delivery_pending are the two pre-processing ones. The old
@@ -370,7 +415,7 @@ class DashboardController < ApplicationController
     h[:total_orders]     = h[:total_bookings]
 
     # ── Revenue metrics ────────────────────────────────────────────────────────
-    h[:total_revenue] = Booking.sum(:total_amount) || 0
+    h[:total_revenue] = period_bookings.sum(:total_amount) || 0
     h[:today_revenue] = Booking.where(created_at: today.beginning_of_day..today.end_of_day).sum(:total_amount) || 0
     h[:month_revenue] = Booking.where(created_at: today.beginning_of_month..today.end_of_month).sum(:total_amount) || 0
     h[:avg_order_value] = h[:total_bookings] > 0 ? (h[:total_revenue] / h[:total_bookings]).round(2) : 0
@@ -410,7 +455,7 @@ class DashboardController < ApplicationController
 
     # ── Customer metrics ───────────────────────────────────────────────────────
     h[:total_customers] = Customer.count
-    h[:new_customers_this_month] = Customer.where(created_at: today.beginning_of_month..today.end_of_month).count
+    h[:new_customers_this_month] = Customer.where(created_at: @sub_period_range).count
 
     h[:order_status_distribution] = {
       'Pending'   => h[:pending_orders],
@@ -422,20 +467,24 @@ class DashboardController < ApplicationController
     h[:payment_method_distribution] = calculate_payment_method_distribution
     h[:delivery_performance] = calculate_delivery_performance
 
-    # ── Growth metrics (reuses h[:month_revenue] / h[:new_customers_this_month]) ──
-    current_month_start = today.beginning_of_month
-    last_month_start    = 1.month.ago.beginning_of_month
-    last_month_end      = 1.month.ago.end_of_month
+    # ── Growth metrics: selected period vs the previous equivalent period
+    # (this month vs last month for all-time) ──
+    cur_range  = @period_range || Time.current.all_month
+    prev_range = @prev_period_range || 1.month.ago.all_month
 
-    current_orders = Booking.where('created_at >= ?', current_month_start).count
-    last_stats     = Booking.where(created_at: last_month_start..last_month_end)
+    cur_stats      = Booking.where(created_at: cur_range)
+                             .select('COUNT(*) AS order_count, COALESCE(SUM(total_amount), 0) AS revenue')
+                             .take
+    current_orders  = cur_stats.order_count.to_i
+    current_revenue = cur_stats.revenue.to_f
+    last_stats     = Booking.where(created_at: prev_range)
                              .select('COUNT(*) AS order_count, COALESCE(SUM(total_amount), 0) AS revenue')
                              .take
     last_orders    = last_stats.order_count.to_i
     last_revenue   = last_stats.revenue.to_f
-    last_customers = Customer.where(created_at: last_month_start..last_month_end).count
+    last_customers = Customer.where(created_at: prev_range).count
 
-    h[:revenue_growth]              = calculate_percentage_change(h[:month_revenue], last_revenue)
+    h[:revenue_growth]              = calculate_percentage_change(current_revenue, last_revenue)
     h[:order_growth]                = calculate_percentage_change(current_orders, last_orders)
     h[:customer_acquisition_growth] = calculate_percentage_change(h[:new_customers_this_month], last_customers)
 

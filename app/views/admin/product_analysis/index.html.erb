@@ -114,7 +114,7 @@
         { label: "Units sold", icon: "bi-box-seam-fill", tone: "aqua", value: qty_fmt.(k[:units]), now: k[:units], before: k[:prev_units], spark: d[:daily][:units], color: "#1baf7a" },
         { label: "Avg order value", icon: "bi-receipt", tone: "violet", value: inr.(k[:aov]), now: k[:aov], before: k[:prev_aov], color: "#6250d6" },
         { label: "Est. profit", icon: "bi-graph-up-arrow", tone: "green", value: inr.(k[:profit]), now: k[:profit], before: k[:prev_profit], spark: d[:daily][:profit], color: "#008300",
-          note: k[:margin] ? "#{k[:margin].round(1)}% margin" : nil },
+          note: k[:margin] ? "#{k[:margin].round(1)}% margin" : "no buying prices set" },
         { label: "Customers", icon: "bi-people-fill", tone: "orange", value: number_with_delimiter(k[:customers]), now: k[:customers], before: k[:prev_customers], color: "#eb6834" },
         { label: "Cancelled / returned", icon: "bi-x-octagon-fill", tone: "red", value: number_with_delimiter(k[:cancelled]), now: k[:cancelled], before: k[:prev_cancelled], good_when_up: false, color: "#e34948",
           note: "#{k[:cancel_rate].round(1)}% of orders" }
@@ -326,6 +326,9 @@
         <div>
           <h5><i class="bi bi-cash-stack"></i> Estimated profit per day</h5>
           <p>Sales minus buying price<%= k[:margin] ? " · #{k[:margin].round(1)}% margin overall" : "" %></p>
+          <% if k[:uncosted_revenue].to_f >= 1 %>
+            <p class="pa-warn-note"><i class="bi bi-info-circle-fill"></i> <%= inr.(k[:uncosted_revenue]) %> of sales left out — those products have no buying price set</p>
+          <% end %>
         </div>
       </div>
       <div class="pa-chart"><canvas id="paProfit" role="img" aria-label="Estimated profit per day"></canvas></div>
@@ -390,7 +393,11 @@
                 </td>
                 <td class="text-end" data-sort-value="<%= r[:qty] %>"><%= r[:qty].positive? ? qty_fmt.(r[:qty]) : content_tag(:span, "—", class: "pa-muted") %></td>
                 <td class="text-end fw-semibold" data-sort-value="<%= r[:revenue] %>"><%= r[:revenue].positive? ? inr.(r[:revenue]) : content_tag(:span, "—", class: "pa-muted") %></td>
-                <td class="text-end" data-sort-value="<%= r[:profit] %>"><%= r[:revenue].positive? ? inr.(r[:profit]) : content_tag(:span, "—", class: "pa-muted") %></td>
+                <td class="text-end" data-sort-value="<%= r[:profit] || -999999 %>">
+                  <% if r[:profit] %><%= inr.(r[:profit]) %>
+                  <% elsif r[:revenue].positive? %><span class="pa-muted" title="No buying price set for this product">no cost</span>
+                  <% else %><span class="pa-muted">—</span><% end %>
+                </td>
                 <td class="text-end" data-sort-value="<%= r[:margin] || -9999 %>">
                   <% if r[:margin] %>
                     <span class="pa-margin <%= r[:margin] < 10 ? 'pa-margin-low' : (r[:margin] < 25 ? 'pa-margin-mid' : 'pa-margin-high') %>"><%= r[:margin].round %>%</span>
@@ -417,7 +424,7 @@
 
   <p class="pa-foot">
     Sales = order line totals on every channel (website, app, POS, franchise, B2B), counted on the day the order was placed; draft, cancelled and returned orders are left out.
-    Profit is an estimate from each product's / size's buying price. Numbers refresh every minute.
+    Profit is an estimate from each size's buying price (orders saved without a size use the size whose price matches); sales with no buying price are left out of profit. Numbers refresh every minute.
   </p>
 </div>
 
@@ -578,6 +585,7 @@
   .pa-empty i { font-size: 2rem; color: #7c3aed; }
   .pa-empty h5 { margin: .5rem 0 .25rem; font-weight: 700; }
   .pa-empty p { margin: 0; color: var(--pa-ink-2); font-size: .88rem; }
+  .pa-card-head p.pa-warn-note { color: var(--pa-warn); font-weight: 600; }
   .pa-foot { font-size: .75rem; color: var(--pa-muted); margin-top: 1rem; }
   @media (max-width: 575px) {
     .pa-hero { padding: 1.2rem 1rem; }
@@ -738,7 +746,7 @@
           plugins: { legend: { display: false },
             tooltip: Object.assign({}, tooltip, { callbacks: {
               title: (i) => curLabels[i[0].dataIndex],
-              label: (i) => " Profit: " + inr(i.raw) + " on " + inr(daily.revenue[i.dataIndex]) + " sales" } }) },
+              label: (i) => " Est. profit: " + inr(i.raw) } }) },
           scales: axes(true)
         }
       });

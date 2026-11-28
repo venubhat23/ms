@@ -665,6 +665,22 @@
                   </label>
                 </div>
               </div>
+
+              <%# Buyer GSTIN — compulsory whenever B2B Booking Discount is on
+                  (also enforced in Admin::BookingsController#create). %>
+              <% gstin_error = @booking.errors[:customer_gstin].first %>
+              <div id="b2bGstinGroup" class="mt-3 ms-4" style="<%= @booking.is_b2b? ? '' : 'display: none;' %>">
+                <label for="b2bGstinInput" class="form-label fw-semibold small mb-1">
+                  <i class="bi bi-file-earmark-text me-1"></i>Customer GSTIN <span class="text-danger">*</span>
+                </label>
+                <%= text_field_tag 'booking[customer_gstin]', @booking.try(:customer_gstin),
+                      id: 'b2bGstinInput', maxlength: 15, autocomplete: 'off', spellcheck: false,
+                      placeholder: 'e.g. 29ABCDE1234F1Z5',
+                      class: "form-control text-uppercase font-monospace #{'is-invalid' if gstin_error}",
+                      style: 'max-width: 280px; letter-spacing: .05em;' %>
+                <div class="invalid-feedback" id="b2bGstinError"><%= gstin_error ? "GSTIN #{gstin_error}" : 'Enter a valid 15-character GSTIN' %></div>
+                <small class="text-muted d-block mt-1">Required for B2B bookings · printed on the invoice</small>
+              </div>
             </div>
 
             <%# Asked the moment B2B Booking Discount is switched on (see
@@ -1156,17 +1172,17 @@ function updateCartDisplay() {
               </div>
             ` : ''}
           </div>
-          <button type="button" class="btn btn-sm btn-link text-danger p-1" onclick="removeFromCart(${productId})" title="Remove item">
+          <button type="button" class="btn btn-sm btn-link text-danger p-1" onclick="removeFromCart('${productId}')" title="Remove item">
             <i class="bi bi-x-lg"></i>
           </button>
         </div>
         <div class="d-flex justify-content-between align-items-center">
           <div class="input-group input-group-sm flex-nowrap" style="width: 170px;">
-            <button class="btn btn-outline-secondary px-2" type="button" onclick="decreaseCartQuantity(${productId})" ${item.quantity <= 0.1 ? 'disabled' : ''}>
+            <button class="btn btn-outline-secondary px-2" type="button" onclick="decreaseCartQuantity('${productId}')" ${item.quantity <= 0.1 ? 'disabled' : ''}>
               <i class="bi bi-dash"></i>
             </button>
             <input type="text" class="form-control text-center fw-bold" value="${item.quantity}" readonly style="background: white;">
-            <button class="btn btn-outline-secondary px-2" type="button" onclick="increaseCartQuantity(${productId})" ${item.quantity >= item.stock ? 'disabled' : ''}>
+            <button class="btn btn-outline-secondary px-2" type="button" onclick="increaseCartQuantity('${productId}')" ${item.quantity >= item.stock ? 'disabled' : ''}>
               <i class="bi bi-plus"></i>
             </button>
           </div>
@@ -1838,6 +1854,7 @@ function cancelB2BModeChoice() {
 // Toggle B2B discount UI and normal discount visibility. Also re-run when
 // the "from system / enter manually" choice changes.
 function toggleB2BDiscount(enabled) {
+  syncB2BGstinField();
   const isFranchise = document.getElementById('franchiseBookingToggle')?.checked;
   const modeGroup = document.getElementById('b2bDiscountModeGroup');
   if (modeGroup) modeGroup.style.display = enabled ? '' : 'none';
@@ -1857,6 +1874,30 @@ function toggleB2BDiscount(enabled) {
   repriceCartForB2B();
   updateCartDisplay();
   updateCheckoutDisplay();
+}
+
+// GSTIN box follows the B2B toggle; it's compulsory while B2B is on.
+const GSTIN_PATTERN = /^\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/;
+function syncB2BGstinField() {
+  const group = document.getElementById('b2bGstinGroup');
+  const input = document.getElementById('b2bGstinInput');
+  if (!group || !input) return;
+  const on = !!document.getElementById('b2bBookingToggle')?.checked;
+  group.style.display = on ? '' : 'none';
+  if (!on) input.classList.remove('is-invalid');
+}
+
+// Returns null when fine, else the message to show.
+function b2bGstinProblem() {
+  if (!document.getElementById('b2bBookingToggle')?.checked) return null;
+  const input = document.getElementById('b2bGstinInput');
+  if (!input) return null;
+  const v = input.value.replace(/\s+/g, '').toUpperCase();
+  input.value = v;
+  if (!v) return 'GSTIN is required for a B2B booking';
+  if (v.length !== 15) return 'GSTIN must be exactly 15 characters (you entered ' + v.length + ')';
+  if (!GSTIN_PATTERN.test(v)) return 'This is not a valid GSTIN (e.g. 29ABCDE1234F1Z5)';
+  return null;
 }
 
 // Returns the calculated normal (non-B2B) discount in rupees given the gross total
@@ -2874,6 +2915,18 @@ document.addEventListener('DOMContentLoaded', function() {
     categoryFilter.addEventListener('change', applyCategoryFilter);
   }
 
+  // GSTIN field: match the B2B toggle, uppercase while typing, clear the error once valid.
+  syncB2BGstinField();
+  const gstinInputEl = document.getElementById('b2bGstinInput');
+  if (gstinInputEl) {
+    gstinInputEl.addEventListener('input', function () {
+      const pos = this.selectionStart;
+      this.value = this.value.replace(/\s+/g, '').toUpperCase();
+      try { this.setSelectionRange(pos, pos); } catch (_) {}
+      if (this.classList.contains('is-invalid') && GSTIN_PATTERN.test(this.value)) this.classList.remove('is-invalid');
+    });
+  }
+
   // Initialize payment status functionality
   initializePaymentStatus();
 
@@ -2893,6 +2946,19 @@ document.addEventListener('DOMContentLoaded', function() {
       if (Object.keys(cart).length === 0) {
         e.preventDefault();
         alert('Please add items to cart before submitting');
+        return false;
+      }
+
+      // B2B bookings need the buyer's GSTIN.
+      const gstinProblem = b2bGstinProblem();
+      if (gstinProblem) {
+        e.preventDefault();
+        const gstinInput = document.getElementById('b2bGstinInput');
+        document.getElementById('b2bGstinError').textContent = gstinProblem;
+        gstinInput.classList.add('is-invalid');
+        gstinInput.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        gstinInput.focus({ preventScroll: true });
+        if (typeof showNotification === 'function') showNotification(gstinProblem, 'warning');
         return false;
       }
 

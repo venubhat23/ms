@@ -2,8 +2,10 @@
 """
 Generates docs/postman/Ecommerce_Store_MS_Mobile_API.postman_collection.json
 from the documented shape of the Mobile API (docs/MOBILE_API.md +
-docs/CUSTOMER_WALLET_API.md). Re-run this script (not hand-edit the JSON)
-whenever the docs change.
+docs/CUSTOMER_WALLET_API.md). The Admin App folder is copied from
+ecommerce-mobile-api.postman_collection.json, so add admin requests there.
+Run from the repo root. Re-run this script (not hand-edit the JSON) whenever
+the docs change.
 """
 import json
 import uuid
@@ -306,7 +308,8 @@ bookings = [
         description="Customer resolved by email from JWT. Ordered most-recent-first."),
     req("Get Booking Payment Status", "GET", "ecommerce/bookings/{{booking_id}}/payment_status",
         auth=CUSTOMER,
-        description="Lightweight polling endpoint for Cashfree payment status on one booking."),
+        description="Lightweight polling endpoint for one booking's saved payment status. Does not ask Razorpay: "
+                     "use Verify Payment to refresh from Razorpay."),
     req("Cart Order Checkout", "POST", "ecommerce/checkout/cart_order", auth=CUSTOMER,
         body={
             "booking": {
@@ -318,11 +321,12 @@ bookings = [
                 "pincode": "560001",
             }
         },
-        description="payment_method 'cod' confirms immediately; any other value opens a Cashfree payment "
-                     "session (booking created as 'draft'). use_wallet is NOT supported on this endpoint."),
+        description="payment_method 'cod' confirms immediately; any other value creates a Razorpay order "
+                     "(booking created as 'draft'): open the Razorpay SDK with the razorpay object in the response, "
+                     "then call Verify Payment. use_wallet is NOT supported on this endpoint."),
     req("Verify Payment", "POST", "ecommerce/verify_payment", auth=CUSTOMER,
         body={"booking_id": "{{booking_id}}"},
-        description="Queries Cashfree directly and updates the booking if paid. Can return HTTP 200 with "
+        description="Queries Razorpay directly and updates the booking if paid. Can return HTTP 200 with "
                      "success:false when payment isn't complete yet — check the body, not just the status."),
 ]
 
@@ -587,6 +591,39 @@ FOLDERS = [
      "Agent/sub-agent/admin facing endpoints. Requires role 'agent' or 'sub_agent' in the JWT."),
 ]
 
+# ---------------------------------------------------------------------------
+# Admin App: copied from the main collection so the two cannot drift apart
+# ---------------------------------------------------------------------------
+ADMIN_SOURCE = "ecommerce-mobile-api.postman_collection.json"
+ADMIN_PREFIX = "{{base_url}}/api/v1/mobile/admin"
+
+def use_doc_urls(node):
+    """This collection's base_url is the bare host: rebuild each URL's host and path to suit."""
+    if isinstance(node, list):
+        for child in node:
+            use_doc_urls(child)
+    elif isinstance(node, dict):
+        if "raw" in node and "host" in node:
+            parts = node["raw"].split("?")[0].split("/")
+            node["host"] = [parts[0]]
+            node["path"] = parts[1:]
+        for child in node.values():
+            use_doc_urls(child)
+
+with open(ADMIN_SOURCE) as f:
+    admin_source = f.read()
+admin_source = admin_source.replace("{{admin_base_url}}", ADMIN_PREFIX)
+admin_source = admin_source.replace("{{api_v1_base_url}}", "{{base_url}}/api/v1")
+admin_source = json.loads(admin_source)
+ADMIN_APP = next(folder for folder in admin_source["item"] if folder["name"] == "8. Admin App")
+use_doc_urls(ADMIN_APP)
+ADMIN_VARIABLES = [
+    {**variable, "value": "" if "password" in variable["key"] else variable.get("value", "")}
+    for variable in admin_source["variable"]
+    if variable["key"].startswith(("admin_", "viewer_")) and variable["key"] != "admin_base_url"
+]
+FOLDERS.append(("Admin App", ADMIN_APP["item"], ADMIN_APP.get("description", "")))
+
 collection = {
     "info": {
         "_postman_id": uid(),
@@ -634,6 +671,7 @@ collection = {
         {"key": "task_id", "value": "1", "type": "string"},
         {"key": "pincode", "value": "560001", "type": "string"},
         {"key": "reset_token", "value": "", "type": "string"},
+        *ADMIN_VARIABLES,
     ],
     "item": [
         {"name": name, "description": desc, "item": items}

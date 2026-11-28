@@ -204,6 +204,16 @@ class Admin::BookingsController < Admin::ApplicationController
     @booking = Booking.new(booking_params.except(:discount_amount, :coupon_code))
     @booking.user = current_user
 
+    # B2B bookings must carry the buyer's GSTIN. Checked before anything is
+    # created (e.g. a new Customer) so a rejected form leaves no side effects.
+    if @booking.is_b2b? && Booking.column_names.include?('customer_gstin') && !Booking.valid_gstin?(@booking.customer_gstin)
+      @booking.errors.add(:customer_gstin, @booking.customer_gstin.blank? ? 'is required for a B2B booking' : 'is not valid — it must be 15 characters, e.g. 29ABCDE1234F1Z5')
+      load_new_form_data
+      flash.now[:alert] = "GSTIN #{@booking.errors[:customer_gstin].first}"
+      render :new, status: :unprocessable_entity
+      return
+    end
+
     # Admin bookings sell like franchise self-service bookings: never blocked by
     # "out of stock". BookingItem#reduce_product_stock pushes the batch (and the
     # denormalized products.stock) negative for the unmet shortfall instead of
@@ -1300,14 +1310,19 @@ class Admin::BookingsController < Admin::ApplicationController
   end
 
   def booking_params
-    params.require(:booking).permit(
+    permitted = params.require(:booking).permit(
       :customer_id, :customer_name, :customer_email, :customer_phone,
       :payment_method, :payment_status, :discount_amount, :notes,
       :delivery_address, :cash_received, :change_amount, :status, :store_id,
       :booking_date, :is_b2b, :franchise_id, :franchise_discount_type, :franchise_discount_value,
-      :coupon_code,
+      :coupon_code, :customer_gstin,
       booking_items_attributes: [:id, :product_id, :product_variant_id, :quantity, :price, :_destroy]
     )
+    # customer_gstin's migration may not have run yet on this DB.
+    permitted.delete(:customer_gstin) unless Booking.column_names.include?('customer_gstin')
+    # GSTIN only belongs on B2B bookings.
+    permitted[:customer_gstin] = nil if permitted.key?(:customer_gstin) && permitted.key?(:is_b2b) && !ActiveModel::Type::Boolean.new.cast(permitted[:is_b2b])
+    permitted
   end
 
   def quick_customer_params

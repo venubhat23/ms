@@ -6,6 +6,15 @@ class VendorPurchase < ApplicationRecord
   has_many :vendor_payments, dependent: :destroy
   has_one :vendor_invoice, dependent: :destroy
   has_many :debit_notes, dependent: :restrict_with_error
+  has_one :purchase_receipt, dependent: :nullify
+
+  # How the vendor was / will be paid for this purchase.
+  PAYMENT_MODES = { 'cash' => 'Cash', 'upi' => 'UPI', 'bank' => 'Bank' }.freeze
+  validates :payment_mode, inclusion: { in: PAYMENT_MODES.keys }, allow_blank: true
+
+  def payment_mode_label
+    PAYMENT_MODES[payment_mode]
+  end
 
   validates :purchase_date, presence: true
   validates :paid_amount, numericality: { greater_than_or_equal_to: 0 }
@@ -23,6 +32,8 @@ class VendorPurchase < ApplicationRecord
   before_save :calculate_totals
   after_save :create_stock_batches, if: :saved_change_to_id?
   after_update :update_stock_batches, if: :saved_change_to_vendor_purchase_items?
+  # Every purchase gets a Purchase Receipt (PR-xxxxx), kept in step with it.
+  after_commit :sync_purchase_receipt, on: [:create, :update]
 
   # Flat option list for the purchase form's product picker. Multi-quantity
   # products expand to one entry per variant (so a purchase line can target a
@@ -305,5 +316,13 @@ class VendorPurchase < ApplicationRecord
 
   def saved_change_to_vendor_purchase_items?
     vendor_purchase_items.any?(&:changed?)
+  end
+
+  private
+
+  def sync_purchase_receipt
+    PurchaseReceipt.sync_from_vendor_purchase!(self)
+  rescue => e
+    Rails.logger.error "Purchase receipt for vendor purchase #{id} failed: #{e.message}"
   end
 end

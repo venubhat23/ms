@@ -18,6 +18,7 @@ class Booking < ApplicationRecord
   belongs_to :coupon, optional: true
   has_many :booking_items, dependent: :destroy
   has_many :credit_notes, dependent: :restrict_with_error
+  has_one :sales_receipt, dependent: :nullify
   # has_one :order, dependent: :nullify  # Temporarily disabled until booking_id column is added to orders table
   has_many :booking_invoices, dependent: :destroy
   has_many :sale_items, dependent: :destroy
@@ -71,6 +72,18 @@ class Booking < ApplicationRecord
 
   # Validations
   validates :booking_number, presence: true
+
+  # Buyer GSTIN (B2B). Format: 2-digit state code + PAN (5 letters, 4 digits,
+  # 1 letter) + entity number + 'Z' + checksum, e.g. 29ABCDE1234F1Z5.
+  # Required only where the form asks for it (admin B2B bookings).
+  GSTIN_FORMAT = /\A\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]\z/
+  before_validation :normalize_customer_gstin
+  validates :customer_gstin, format: { with: GSTIN_FORMAT, message: 'is not valid — it must be 15 characters, e.g. 29ABCDE1234F1Z5' },
+                             allow_blank: true, if: -> { has_attribute?(:customer_gstin) }
+
+  def self.valid_gstin?(value)
+    value.to_s.strip.upcase.match?(GSTIN_FORMAT)
+  end
   # Uniqueness only re-checked when the field actually changes — every
   # stage-transition bang method (mark_as_X!, cancel_order!, ...) calls
   # update!, and without this guard each of those round-trips to the DB
@@ -115,6 +128,8 @@ class Booking < ApplicationRecord
   after_update :credit_wholesale_stock_to_franchise, if: :saved_change_to_status?
   after_update :credit_franchise_commission, if: :saved_change_to_status?
   after_commit :bust_mobile_customer_cache
+  # A booking that becomes Paid gets its Sales Receipt (SR-xxxxx).
+  after_commit :create_sales_receipt_if_paid, on: [:create, :update], if: -> { saved_change_to_payment_status? && payment_status_paid? }
   # Admin::BookingsController#index caches its paginated listing and status
   # counts (the DB is remote — a cache hit skips a ~200-400ms round trip).
   # Nothing expired those on write, so an admin returning to /admin/bookings
@@ -296,7 +311,7 @@ class Booking < ApplicationRecord
       customer: self.customer,
       invoice_number: self.invoice_number,
       invoice_date: Time.current,
-      due_date: 30.days.from_now,
+      due_date: SystemSetting.invoice_due_date_for(Date.current),
       subtotal: self.subtotal || 0,
       tax_amount: self.tax_amount || 0,
       discount_amount: self.discount_amount || 0,
@@ -1384,7 +1399,7 @@ class Booking < ApplicationRecord
     invoice = Invoice.new(
       customer: customer,
       invoice_date: Date.current,
-      due_date: Date.current + 30.days,
+      due_date: SystemSetting.invoice_due_date_for(Date.current),
       status: :sent,
       payment_status: payment_status_paid? ? :fully_paid : :unpaid,
       paid_at: payment_status_paid? ? Time.current : nil,
@@ -1447,4 +1462,18 @@ class Booking < ApplicationRecord
 
   private
 
+
+  def normalize_customer_gstin
+    return unless has_attribute?(:customer_gstin)
+    self.customer_gstin = customer_gstin.to_s.gsub(/\s+/, '').upcase.presence
+  end
+
+
+  private
+
+  def create_sales_receipt_if_paid
+    SalesReceipt.create_from_booking!(self)
+  rescue => e
+    Rails.logger.error "Sales receipt for booking #{id} failed: #{e.message}"
+  end
 end

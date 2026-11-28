@@ -60,6 +60,9 @@ class Admin::Settings::SystemController < Admin::Settings::BaseController
     @low_stock_alert_threshold = system_config&.low_stock_alert_threshold || 10
     @low_stock_alert_email     = system_config&.low_stock_alert_email.presence || @business_setting&.email
 
+    # Invoice due days
+    @invoice_due_days = SystemSetting.invoice_due_days
+
     # Get franchise commission feature settings
     @franchise_commission_enabled = system_config&.franchise_commission_enabled || false
 
@@ -233,6 +236,18 @@ class Admin::Settings::SystemController < Admin::Settings::BaseController
         end
       rescue => e
         redirect_to admin_settings_system_path, alert: "Error updating Collect From Store settings: #{e.message}"
+        return
+      end
+    end
+
+    # Handle invoice due days
+    if params[:invoice_due_days_update] == "true"
+      days = Integer(params[:invoice_due_days].to_s, exception: false)
+      if days && days >= 0 && days <= 365
+        SystemSetting.set_invoice_due_days(days)
+        success_messages << "Invoice due days set to #{days}!"
+      else
+        redirect_to admin_settings_system_path, alert: 'Invalid due days. Please enter a whole number between 0 and 365.'
         return
       end
     end

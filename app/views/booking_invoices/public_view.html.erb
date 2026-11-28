@@ -780,7 +780,7 @@
       </div>
       <div class="meta-item">
         <span class="meta-label">Due Date:</span>
-        <span><%= @invoice.due_date&.strftime('%d/%m/%Y') || 1.month.from_now.strftime('%d/%m/%Y') %></span>
+        <span><%= SystemSetting.invoice_due_date_for(@invoice.invoice_date || @invoice.created_at).strftime('%d/%m/%Y') %></span>
       </div>
     </div>
 
@@ -1034,7 +1034,7 @@
           <div style="padding-left: 18px; font-size: 11px;"><%= simple_format(@invoice.notes) %></div>
         <% else %>
           <ol>
-            <li>Payment is due within 30 days of invoice date.</li>
+            <li>Payment is due within <%= SystemSetting.invoice_due_days %> days of invoice date.</li>
             <li>Late payments may incur additional charges.</li>
             <li>Please retain this invoice for your records.</li>
             <li>Invoice generated for booking #<%= @booking&.booking_number || @invoice.invoice_number %></li>

@@ -67,7 +67,7 @@
   <!-- Meta strip -->
   <div class="meta-strip">
     <div class="meta-item"><label>Invoice Date</label><span><%= Date.current.strftime('%d %b %Y') %></span></div>
-    <div class="meta-item"><label>Due Date</label><span><%= (Date.current + 30.days).strftime('%d %b %Y') %></span></div>
+    <div class="meta-item"><label>Due Date</label><span><%= SystemSetting.invoice_due_date_for(Date.current).strftime('%d %b %Y') %></span></div>
     <div class="meta-item"><label>Status</label><span style="color:<%= booking.payment_status_paid? ? '#0f4c35' : '#dc3545' %>;"><%= booking.payment_status_paid? ? 'PAID' : 'PENDING' %></span></div>
     <div class="meta-item"><label>Amount Due</label><span>₹ <%= number_with_delimiter(sprintf('%.2f', booking.payment_status_paid? ? 0 : final_total), delimiter: ',') %></span></div>
   </div>
@@ -81,6 +81,9 @@
         <div style="color:#555;font-size:11px;line-height:1.5;"><%= booking.delivery_address || booking.customer&.address %></div>
         <% if (booking.customer_phone || booking.customer&.mobile).present? %>
           <div style="color:#1a7a55;font-size:11px;margin-top:3px;">📱 <%= booking.customer_phone || booking.customer&.mobile %></div>
+        <% end %>
+        <% if booking.try(:customer_gstin).present? %>
+          <div style="color:#1a7a55;font-size:11px;margin-top:3px;">GSTIN: <%= booking.customer_gstin %></div>
         <% end %>
       </div>
       <div class="addr-card">

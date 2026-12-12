@@ -716,21 +716,41 @@ class Api::V1::Mobile::AuthenticationController < Api::V1::BaseController
 
     case OtpVerification.verify(mobile, otp_code, purpose: 'login')
     when :verified
-      user, customer, is_new_user = find_or_create_otp_account(mobile)
-      token = generate_token(user, 'customer', customer: customer)
+      result = find_or_create_otp_account(mobile)
+      if result[:error]
+        return json_response({ success: false, message: result[:error] }, :forbidden)
+      end
 
+      user = result[:user]
+      customer = result[:customer]
+      is_new_user = result[:is_new_user]
+      token = generate_token(user, 'customer', customer: customer)
+      portfolio_stats = get_customer_portfolio_stats(customer)
+
+      # Same data shape as POST /auth/login (customer branch) so the app can
+      # handle password login and OTP login with one code path.
       json_response({
         success: true,
         message: is_new_user ? 'Account created and logged in successfully' : 'Logged in successfully',
         data: {
           token: token,
+          username: user.full_name,
+          role: 'customer',
           user_id: user.id,
           customer_id: customer.id,
+          email: customer.email,
           mobile: user.mobile,
+          login_method: 'otp',
           is_new_user: is_new_user,
+          profile_incomplete: user.email.to_s.end_with?('@no-email.invalid'),
           customer_wallet_enabled: SystemSetting.customer_wallet_enabled?,
           wallet_balance: CustomerWallet.for_customer(customer).balance.to_f,
-          is_pre_booking_enabled: SystemSetting.allow_pre_booking_enabled?
+          is_pre_booking_enabled: SystemSetting.allow_pre_booking_enabled?,
+          portfolio_summary: {
+            total_policies: portfolio_stats[:total_policies],
+            upcoming_installments: portfolio_stats[:upcoming_installments],
+            renewal_policies: portfolio_stats[:renewal_policies]
+          }
         }
       })
     when :expired
@@ -744,47 +764,78 @@ class Api::V1::Mobile::AuthenticationController < Api::V1::BaseController
 
   private
 
-  # Finds the User/Customer pair for a mobile-verified OTP login, creating a
-  # minimal pair (placeholder name + synthetic unique email) on first login so
-  # the app can prompt the user to complete their profile afterwards via the
-  # existing PUT /settings/profile endpoint. Mirrors the User+Customer
-  # creation done in #register_customer above so both auth paths stay in sync.
+  # Finds (or creates) the customer account for a mobile number that just
+  # passed OTP verification. Returns { user:, customer:, is_new_user: } or
+  # { error: } when the number may not log in this way.
+  #
+  # Lookup mirrors POST /auth/login so OTP lands on the SAME account the
+  # customer gets with username + password:
+  #   1. A User with this mobile (any stored format) — must be an active
+  #      customer; staff numbers (admin/agent/delivery) must use password login.
+  #   2. No User but an existing Customer (created by admin, storefront, POS…)
+  #      — create the User login for that Customer instead of a duplicate.
+  #   3. Nobody — create a fresh User + Customer; the app can then ask for
+  #      name/email via PUT /settings/profile (profile_incomplete: true).
   def find_or_create_otp_account(mobile)
-    user = User.find_by(mobile: mobile)
+    user = find_by_mobile_variants(User, mobile)
 
     if user
-      customer = Customer.find_by(mobile: mobile) || Customer.find_by(email: user.email)
-      return [user, customer, false] if customer
+      unless user.customer?
+        return { error: 'This number is linked to a staff account. Please log in with username and password.' }
+      end
+      return { error: 'Your account is inactive. Please contact support.' } unless user.status
 
-      customer = Customer.new(
-        first_name: user.first_name,
-        last_name: user.last_name,
-        email: user.email,
-        mobile: mobile,
-        is_registered_by_mobile: true,
-        status: true
-      )
-      customer.password = Customer::DEFAULT_PASSWORD
-      customer.save!(validate: false)
-      return [user, customer, false]
+      customer = Customer.find_by(email: user.email) if user.email.present?
+      customer ||= find_by_mobile_variants(Customer, mobile)
+      is_new = false
+
+      unless customer
+        customer = Customer.new(
+          first_name: user.first_name,
+          last_name: user.last_name,
+          email: user.email,
+          mobile: mobile,
+          is_registered_by_mobile: true
+        )
+        customer.password = Customer::DEFAULT_PASSWORD
+        customer.save!(validate: false)
+      end
+
+      return { user: user, customer: customer, is_new_user: is_new }
     end
 
-    # OTP sign-ups have no password of their own — use the customer default
-    random_password = Customer::DEFAULT_PASSWORD
-    new_user = nil
-    new_customer = nil
+    existing_customer = find_by_mobile_variants(Customer, mobile)
+    password = Customer::DEFAULT_PASSWORD
+
+    if existing_customer
+      email = existing_customer.email.presence
+      email = nil if email && User.exists?(email: email)
+
+      new_user = User.new(
+        first_name: existing_customer.first_name.presence || 'Customer',
+        last_name: existing_customer.last_name.presence || mobile[-4..-1],
+        email: email || "#{mobile}@no-email.invalid",
+        mobile: mobile,
+        user_type: 'customer',
+        status: true
+      )
+      new_user.password = password
+      new_user.password_confirmation = password
+      new_user.save!
+      return { user: new_user, customer: existing_customer, is_new_user: false }
+    end
 
     ActiveRecord::Base.transaction do
       new_user = User.new(
         first_name: 'Customer',
         last_name: mobile[-4..-1],
-        email: "otp_#{mobile}@users.noemail",
+        email: "#{mobile}@no-email.invalid",
         mobile: mobile,
         user_type: 'customer',
         status: true
       )
-      new_user.password = random_password
-      new_user.password_confirmation = random_password
+      new_user.password = password
+      new_user.password_confirmation = password
       new_user.save!
 
       new_customer = Customer.new(
@@ -792,14 +843,13 @@ class Api::V1::Mobile::AuthenticationController < Api::V1::BaseController
         last_name: new_user.last_name,
         email: new_user.email,
         mobile: mobile,
-        is_registered_by_mobile: true,
-        status: true
+        is_registered_by_mobile: true
       )
-      new_customer.password = random_password
+      new_customer.password = password
       new_customer.save!(validate: false)
-    end
 
-    [new_user, new_customer, true]
+      { user: new_user, customer: new_customer, is_new_user: true }
+    end
   end
 
   # user_id and customer_id hold a User id or a Customer id depending on the

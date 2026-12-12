@@ -1,6 +1,8 @@
 <%# Price / GST / B2B lines for one product card on the admin booking screen.
     Used for plain products and for each variant of a multi-quantity product,
     so both kinds of card show the same breakdown. Prices are GST-inclusive.
+    The GST (or "No GST") row and the B2B row always take the same space so
+    every card lines up.
     locals: final_price, original_price (nil unless discounted), gst_rate, b2b_price %>
 <%
   rounded_final = final_price.round
@@ -10,24 +12,31 @@
   rounded_base = base_val % 1 == 0 ? base_val.to_i : base_val.round(2)
   b2b_rounded = b2b_price.round
   discounted = original_price.present? && original_price > final_price
+  inr = ->(v) { number_with_precision(v.to_f, precision: 2, delimiter: ',') }
 %>
-<% if discounted %>
-  <div class="d-flex align-items-center gap-2">
-    <span class="h6 text-success mb-0">₹<%= number_with_delimiter(final_price.round(2)) %></span>
-    <small class="text-muted text-decoration-line-through">₹<%= number_with_delimiter(original_price) %></small>
-  </div>
-<% else %>
-  <span class="h6 text-primary mb-0">₹<%= number_with_delimiter(final_price.round(2)) %></span>
-<% end %>
+<div class="pcard-price">
+  <span class="pcard-amount">₹<%= inr.call(final_price) %></span>
+  <% if discounted %>
+    <span class="pcard-mrp">₹<%= inr.call(original_price) %></span>
+  <% end %>
+</div>
 
 <% if gst_rate > 0 %>
-  <small class="text-muted d-block">
-    Base: ₹<%= number_with_delimiter(rounded_base) %> + GST: ₹<%= number_with_delimiter(rounded_gst) %> (<%= gst_rate %>%) = ₹<%= number_with_delimiter(rounded_final) %>
-  </small>
+  <div class="pcard-tax has-gst" title="Base ₹<%= number_with_delimiter(rounded_base) %> + GST ₹<%= number_with_delimiter(rounded_gst) %> (<%= gst_rate %>%) = ₹<%= number_with_delimiter(rounded_final) %>">
+    <span class="pcard-tax-tag">GST <%= gst_rate.to_f.to_s.sub(/\.0$/, '') %>%</span>
+    <span class="pcard-tax-text">₹<%= number_with_delimiter(rounded_base) %> + ₹<%= number_with_delimiter(rounded_gst) %> tax</span>
+  </div>
+<% else %>
+  <div class="pcard-tax no-gst">
+    <span class="pcard-tax-tag">No GST</span>
+    <span class="pcard-tax-text">Tax-free item</span>
+  </div>
 <% end %>
 
-<% if b2b_rounded != rounded_final %>
-  <span class="badge b2b-price-badge mt-1" data-b2b-hint>
-    <i class="bi bi-shop-window me-1"></i>B2B: ₹<%= number_with_delimiter(b2b_rounded) %>
-  </span>
-<% end %>
+<div class="pcard-b2b">
+  <% if b2b_rounded != rounded_final %>
+    <span class="badge b2b-price-badge" data-b2b-hint>
+      <i class="bi bi-shop-window me-1"></i>B2B: ₹<%= number_with_delimiter(b2b_rounded) %>
+    </span>
+  <% end %>
+</div>

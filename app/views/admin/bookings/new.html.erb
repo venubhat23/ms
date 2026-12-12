@@ -62,179 +62,155 @@
         <div class="row g-3" id="productGrid">
           <% @products.each do |product| %>
             <% current_stock = product.cached_total_batch_stock %>
-            <div class="col-md-4 col-lg-3 product-grid-item" data-product-id="<%= product.id %>" data-category="<%= product.category_id %>" data-stock="<%= current_stock %>">
-              <div class="card h-100 border-0 shadow-sm hover-lift">
-                <%# Product Image %>
-                <div class="position-relative">
-                  <%= render 'shared/product_image_slider', product: product,
-                             img_style: 'height: 200px; object-fit: cover;' %>
+            <%
+              pc_accents = [%w[#4f46e5 #7c3aed], %w[#0891b2 #0e7490], %w[#059669 #047857], %w[#d97706 #b45309],
+                            %w[#db2777 #be185d], %w[#2563eb #1d4ed8], %w[#7c3aed #6d28d9], %w[#dc2626 #b91c1c]]
+              accent, accent_dark = pc_accents[product.id.to_i % pc_accents.size]
 
-                  <%# Enhanced Stock Badge %>
-                  <% if product.out_of_stock? %>
-                    <span class="position-absolute top-0 end-0 badge bg-danger m-2">
-                      <i class="bi bi-x-circle me-1"></i>Out of Stock
-                    </span>
-                  <% elsif product.low_stock? %>
-                    <span class="position-absolute top-0 end-0 badge bg-warning text-dark m-2">
-                      <i class="bi bi-exclamation-triangle me-1"></i>Low Stock (<%= current_stock.to_i %> left)
-                    </span>
+              variants = product.has_multiple_quantities? ? product.sorted_variants : []
+              default_v = variants.first
+              gst_rate = product.gst_enabled && product.gst_percentage.to_f > 0 ? product.gst_percentage : 0
+              if default_v
+                # Variants carry their own GST % (falls back to the product's)
+                variant_gst_rate = ->(v) { v.effective_gst_percentage.to_f > 0 ? v.effective_gst_percentage : 0 }
+                gst_rate = variant_gst_rate.(default_v)
+                rounded_final = default_v.effective_price.round
+                b2b_rounded_final = default_v.effective_b2b_price.round
+              else
+                discounted = product.discount_price.present? && product.discount_price != product.price
+                final_price = discounted ? product.discount_price : product.price
+                rounded_final = final_price.round
+                b2b_rounded_final = product.effective_b2b_price.round
+              end
+              rounded_base = (gst_val = rounded_final * gst_rate / 100.0; base_val = rounded_final - gst_val; base_val % 1 == 0 ? base_val.to_i : base_val.round(2))
+
+              effective_stock = default_v ? default_v.available_stock.to_f : current_stock
+              low_stock_threshold = product.minimum_stock_alert.presence || 10
+              gallery = product.gallery_urls
+            %>
+            <div class="col-sm-6 col-md-4 col-lg-3 product-grid-item" data-product-id="<%= product.id %>" data-category="<%= product.category_id %>" data-stock="<%= current_stock %>">
+              <div class="pcard h-100" style="--accent: <%= accent %>; --accent-dark: <%= accent_dark %>;">
+                <%# Image %>
+                <div class="pcard-media">
+                  <% if gallery.empty? %>
+                    <div class="pcard-placeholder">
+                      <span class="pcard-initial"><%= product.name.to_s.strip.first&.upcase || '?' %></span>
+                    </div>
                   <% else %>
-                    <span class="position-absolute top-0 end-0 badge bg-success m-2">
-                      <i class="bi bi-check-circle me-1"></i><%= current_stock.to_i %> in stock
-                    </span>
+                    <%= render 'shared/product_image_slider', product: product, urls: gallery,
+                               img_class: 'pcard-img', img_style: 'height: 170px; width: 100%; object-fit: cover;' %>
                   <% end %>
 
-                  <%# Discount Badge — per variant for multi-quantity products,
+                  <% if product.out_of_stock? %>
+                    <span class="pcard-stock is-out"><i class="bi bi-x-circle"></i> Out of stock</span>
+                  <% elsif product.low_stock? %>
+                    <span class="pcard-stock is-low"><i class="bi bi-exclamation-triangle"></i> Only <%= current_stock.to_i %> left</span>
+                  <% else %>
+                    <span class="pcard-stock is-ok"><i class="bi bi-check-circle"></i> <%= current_stock.to_i %> in stock</span>
+                  <% end %>
+
+                  <%# Discount badge — per variant for multi-quantity products,
                       toggled by bookingUpdateVariant when the selection changes %>
-                  <%
-                    variants = product.has_multiple_quantities? ? product.sorted_variants : []
-                    default_v = variants.first
-                  %>
                   <% if default_v %>
                     <% variants.each do |v| %>
                       <% if v.effective_price < v.selling_price && v.selling_price > 0 %>
-                        <span class="position-absolute top-0 start-0 badge bg-success m-2 <%= 'd-none' unless v.id == default_v.id %>"
+                        <span class="pcard-discount <%= 'd-none' unless v.id == default_v.id %>"
                               data-variant-discount="<%= product.id %>" data-variant-id="<%= v.id %>">
                           <%= ((v.selling_price - v.effective_price) * 100 / v.selling_price).round %>% OFF
                         </span>
                       <% end %>
                     <% end %>
-                  <% elsif product.discount_price.present? && product.discount_price != product.price && product.price.to_f > 0 %>
-                    <% discount_percent = ((product.price - product.discount_price) * 100 / product.price).round %>
-                    <span class="position-absolute top-0 start-0 badge bg-success m-2"><%= discount_percent %>% OFF</span>
+                  <% elsif discounted && product.price.to_f > 0 %>
+                    <span class="pcard-discount"><%= ((product.price - product.discount_price) * 100 / product.price).round %>% OFF</span>
+                  <% end %>
+
+                  <%= link_to edit_admin_product_path(product), class: "pcard-edit", title: "Edit product", target: "_blank" do %>
+                    <i class="bi bi-pencil"></i>
                   <% end %>
                 </div>
 
-                <%# Product Details %>
-                <div class="card-body d-flex flex-column">
-                  <div class="d-flex justify-content-between align-items-start mb-2">
-                    <small class="text-muted"><%= product.category&.name || 'No Category' %></small>
-                    <div class="d-flex align-items-center gap-1">
-                      <small class="text-muted">SKU: <%= product.sku %></small>
-                      <%= link_to edit_admin_product_path(product),
-                          class: "btn btn-sm btn-outline-secondary ms-1",
-                          title: "Edit Product Details",
-                          target: "_blank" do %>
-                        <i class="bi bi-pencil-square"></i>
-                      <% end %>
-                    </div>
+                <div class="pcard-body">
+                  <%# Category then SKU must stay the first two <small>s: setupSearch reads them %>
+                  <div class="pcard-meta">
+                    <small class="pcard-cat" title="<%= product.category&.name || 'No Category' %>"><%= product.category&.name || 'No Category' %></small>
+                    <small class="pcard-sku" title="<%= product.sku %>"><%= product.sku %></small>
                   </div>
 
-                  <h6 class="card-title mb-2" style="min-height: 48px;"><%= product.name %></h6>
+                  <h6 class="pcard-title" title="<%= product.name %>"><%= product.name %></h6>
 
-                  <%# Price — plain products and every variant use the same
-                      _booking_price_block partial (discount, GST and B2B lines);
-                      for variants one block per option, toggled on change. %>
-                  <div class="mb-3">
-                    <%
-                      gst_rate = product.gst_enabled && product.gst_percentage.to_f > 0 ? product.gst_percentage : 0
-                      if default_v
-                        # Variants carry their own GST % (falls back to the product's)
-                        variant_gst_rate = ->(v) { v.effective_gst_percentage.to_f > 0 ? v.effective_gst_percentage : 0 }
-                        gst_rate = variant_gst_rate.(default_v)
-                        rounded_final = default_v.effective_price.round
-                        b2b_rounded_final = default_v.effective_b2b_price.round
-                      else
-                        discounted = product.discount_price.present? && product.discount_price != product.price
-                        final_price = discounted ? product.discount_price : product.price
-                        rounded_final = final_price.round
-                        b2b_rounded_final = product.effective_b2b_price.round
-                      end
-                      rounded_base = (gst_val = rounded_final * gst_rate / 100.0; base_val = rounded_final - gst_val; base_val % 1 == 0 ? base_val.to_i : base_val.round(2))
-                    %>
-
-                    <% if default_v %>
-                      <select class="form-select form-select-sm mb-2"
-                              id="variant-select-<%= product.id %>"
-                              onchange="bookingUpdateVariant(this, <%= product.id %>)">
-                        <% variants.each do |v| %>
-                          <option value="<%= v.id %>"
-                                  data-price="<%= v.effective_price.round %>"
-                                  data-b2b-price="<%= v.effective_b2b_price.round %>"
-                                  data-gst-rate="<%= variant_gst_rate.(v) %>"
-                                  data-stock="<%= v.available_stock %>"
-                                  data-label="<%= j(v.label) %>"
-                                  <%= 'selected' if v.id == default_v.id %>>
-                            <%= v.label %> — ₹<%= number_with_delimiter(v.effective_price.round(2)) %>
-                          </option>
-                        <% end %>
-                      </select>
-                      <% variants.each do |v| %>
-                        <div class="<%= 'd-none' unless v.id == default_v.id %>" data-variant-price="<%= product.id %>" data-variant-id="<%= v.id %>">
-                          <%= render 'admin/bookings/booking_price_block',
-                                     final_price: v.effective_price,
-                                     original_price: v.selling_price,
-                                     gst_rate: variant_gst_rate.(v),
-                                     b2b_price: v.effective_b2b_price %>
-                        </div>
-                      <% end %>
-                      <input type="hidden" id="booking-selected-variant-<%= product.id %>" value="<%= default_v.id %>">
-                    <% else %>
-                      <%= render 'admin/bookings/booking_price_block',
-                                 final_price: final_price,
-                                 original_price: (product.price if discounted),
-                                 gst_rate: gst_rate,
-                                 b2b_price: product.effective_b2b_price %>
+                  <%# Price / GST / B2B — one block per variant, toggled on change %>
+                  <% if default_v %>
+                    <% variants.each do |v| %>
+                      <div class="<%= 'd-none' unless v.id == default_v.id %>" data-variant-price="<%= product.id %>" data-variant-id="<%= v.id %>">
+                        <%= render 'admin/bookings/booking_price_block',
+                                   final_price: v.effective_price,
+                                   original_price: v.selling_price,
+                                   gst_rate: variant_gst_rate.(v),
+                                   b2b_price: v.effective_b2b_price %>
+                      </div>
                     <% end %>
-                  </div>
+                  <% else %>
+                    <%= render 'admin/bookings/booking_price_block',
+                               final_price: final_price,
+                               original_price: (product.price if discounted),
+                               gst_rate: gst_rate,
+                               b2b_price: product.effective_b2b_price %>
+                  <% end %>
 
-                  <%# Quantity and Add to Cart — mt-auto pins this to the card
-                      bottom so variant and plain cards line up at equal height %>
-                  <%
-                    effective_stock = default_v ? default_v.available_stock.to_f : current_stock
-                    low_stock_threshold = product.minimum_stock_alert.presence || 10
-                  %>
-                  <div class="mt-auto pt-3" id="booking-stock-section-<%= product.id %>">
-                    <%# Admin bookings can oversell — an out-of-stock product still
-                        books and its stock goes negative (see BookingsController
-                        #create skip_stock_check). So no "SOLD OUT" lock-out here. %>
-                    <!-- Quantity Selector -->
-                    <div class="mb-3">
-                      <label class="form-label fw-bold small">
-                        Quantity
-                        <span class="badge <%= effective_stock > 0 ? 'bg-info-subtle text-info' : 'bg-warning-subtle text-warning' %> ms-1" id="booking-max-stock-<%= product.id %>">
-                          <%= effective_stock > 0 ? "Max: #{effective_stock.to_i}" : 'Backorder' %>
-                        </span>
-                      </label>
-                      <div class="input-group">
-                        <button class="btn btn-outline-primary" type="button" onclick="decreaseQuantity(<%= product.id %>)" style="width: 45px; height: 45px; border-radius: 8px 0 0 8px;">
-                          <i class="bi bi-dash fw-bold"></i>
-                        </button>
-                        <input type="number" id="qty-<%= product.id %>" value="1" min="0.1" step="0.1" max="<%= effective_stock > 0 ? effective_stock : '' %>" class="form-control text-center fw-bold" style="height: 45px; font-size: 1.1rem;" onchange="validateQuantity(<%= product.id %>, <%= effective_stock %>)">
-                        <button class="btn btn-outline-primary" type="button" onclick="increaseQuantity(<%= product.id %>)" style="width: 45px; height: 45px; border-radius: 0 8px 8px 0;">
-                          <i class="bi bi-plus fw-bold"></i>
-                        </button>
-                      </div>
-
-                      <div id="booking-stock-warning-<%= product.id %>" data-low-threshold="<%= low_stock_threshold %>">
-                        <% if effective_stock <= 0 %>
-                          <small class="text-warning d-block mt-1">
-                            <i class="bi bi-exclamation-triangle-fill"></i>
-                            <strong>Out of stock.</strong> Booking anyway — stock will go negative.
-                          </small>
-                        <% elsif effective_stock <= low_stock_threshold %>
-                          <small class="text-warning d-block mt-1">
-                            <i class="bi bi-exclamation-triangle-fill"></i>
-                            <strong>Low Stock!</strong> Only <%= effective_stock.to_i %> left
-                          </small>
-                        <% end %>
-                      </div>
+                  <%# Actions pinned to the bottom so every card lines up. Admin bookings can
+                      oversell (BookingsController#create skip_stock_check), so no sold-out lock. %>
+                  <div class="pcard-actions" id="booking-stock-section-<%= product.id %>">
+                    <div class="pcard-option">
+                      <% if default_v %>
+                        <select class="form-select form-select-sm"
+                                id="variant-select-<%= product.id %>"
+                                onchange="bookingUpdateVariant(this, <%= product.id %>)"
+                                aria-label="Quantity option">
+                          <% variants.each do |v| %>
+                            <option value="<%= v.id %>"
+                                    data-price="<%= v.effective_price.round %>"
+                                    data-b2b-price="<%= v.effective_b2b_price.round %>"
+                                    data-gst-rate="<%= variant_gst_rate.(v) %>"
+                                    data-stock="<%= v.available_stock %>"
+                                    data-label="<%= j(v.label) %>"
+                                    <%= 'selected' if v.id == default_v.id %>>
+                              <%= v.label %> - ₹<%= number_with_precision(v.effective_price, precision: 2, delimiter: ',') %> - <%= v.available_stock.to_i %> left
+                            </option>
+                          <% end %>
+                        </select>
+                        <input type="hidden" id="booking-selected-variant-<%= product.id %>" value="<%= default_v.id %>">
+                      <% else %>
+                        <div class="pcard-option-single"><i class="bi bi-box"></i> Single pack</div>
+                      <% end %>
                     </div>
 
-                    <!-- Add to Cart Button -->
-                    <%
-                      cart_final_price = rounded_final
-                      cart_base_price = rounded_base
-                      cart_gst_rate = gst_rate
-                    %>
-                    <button class="btn btn-primary w-100"
+                    <div class="pcard-qty-row">
+                      <div class="pcard-qty">
+                        <button type="button" onclick="decreaseQuantity(<%= product.id %>)" aria-label="Decrease"><i class="bi bi-dash"></i></button>
+                        <input type="number" id="qty-<%= product.id %>" value="1" min="0.1" step="0.1" max="<%= effective_stock > 0 ? effective_stock : '' %>" onchange="validateQuantity(<%= product.id %>, <%= effective_stock %>)" aria-label="Quantity">
+                        <button type="button" onclick="increaseQuantity(<%= product.id %>)" aria-label="Increase"><i class="bi bi-plus"></i></button>
+                      </div>
+                      <span class="pcard-max<%= ' is-backorder' unless effective_stock > 0 %>" id="booking-max-stock-<%= product.id %>">
+                        <%= effective_stock > 0 ? "Max #{effective_stock.to_i}" : 'Backorder' %>
+                      </span>
+                    </div>
+
+                    <div class="pcard-note" id="booking-stock-warning-<%= product.id %>" data-low-threshold="<%= low_stock_threshold %>">
+                      <% if effective_stock <= 0 %>
+                        <small class="text-warning d-block"><i class="bi bi-exclamation-triangle-fill"></i> <strong>Out of stock.</strong> Booking anyway — stock will go negative.</small>
+                      <% elsif effective_stock <= low_stock_threshold %>
+                        <small class="text-warning d-block"><i class="bi bi-exclamation-triangle-fill"></i> <strong>Low Stock!</strong> Only <%= effective_stock.to_i %> left</small>
+                      <% end %>
+                    </div>
+
+                    <button type="button" class="pcard-cart"
                             id="booking-add-btn-<%= product.id %>"
-                            onclick="bookingAddToCart(<%= product.id %>, '<%= j(product.name) %>', <%= cart_final_price %>, <%= effective_stock %>, <%= cart_base_price %>, <%= cart_gst_rate %>, <%= b2b_rounded_final %>)"
-                            data-base-price="<%= cart_base_price %>"
-                            data-gst-rate="<%= cart_gst_rate %>"
-                            data-final-price="<%= cart_final_price %>"
+                            onclick="bookingAddToCart(<%= product.id %>, '<%= j(product.name) %>', <%= rounded_final %>, <%= effective_stock %>, <%= rounded_base %>, <%= gst_rate %>, <%= b2b_rounded_final %>)"
+                            data-base-price="<%= rounded_base %>"
+                            data-gst-rate="<%= gst_rate %>"
+                            data-final-price="<%= rounded_final %>"
                             data-has-variants="<%= product.has_multiple_quantities? ? 'true' : 'false' %>">
-                      <i class="bi bi-cart-plus me-2"></i>Add to Cart
+                      <i class="bi bi-cart-plus"></i> Add to Cart
                     </button>
                   </div>
                 </div>
@@ -1032,9 +1008,9 @@ function bookingUpdateVariant(selectEl, productId) {
   if (warningEl) {
     const threshold = parseFloat(warningEl.dataset.lowThreshold || 10);
     if (stock <= 0) {
-      warningEl.innerHTML = '<small class="text-warning d-block mt-1"><i class="bi bi-exclamation-triangle-fill"></i> <strong>Out of stock.</strong> Booking anyway — stock will go negative.</small>';
+      warningEl.innerHTML = '<small class="text-warning d-block"><i class="bi bi-exclamation-triangle-fill"></i> <strong>Out of stock.</strong> Booking anyway — stock will go negative.</small>';
     } else if (stock <= threshold) {
-      warningEl.innerHTML = `<small class="text-warning d-block mt-1"><i class="bi bi-exclamation-triangle-fill"></i> <strong>Low Stock!</strong> Only ${stock} left</small>`;
+      warningEl.innerHTML = `<small class="text-warning d-block"><i class="bi bi-exclamation-triangle-fill"></i> <strong>Low Stock!</strong> Only ${stock} left</small>`;
     } else {
       warningEl.innerHTML = '';
     }
@@ -1050,8 +1026,8 @@ function bookingUpdateVariant(selectEl, productId) {
   if (qtyInput) { qtyInput.max = hasStock ? stock : ''; qtyInput.value = 1; }
   const maxBadge = document.getElementById(`booking-max-stock-${productId}`);
   if (maxBadge) {
-    maxBadge.textContent = hasStock ? 'Max: ' + stock : 'Backorder';
-    maxBadge.className = 'badge ms-1 ' + (hasStock ? 'bg-info-subtle text-info' : 'bg-warning-subtle text-warning');
+    maxBadge.textContent = hasStock ? 'Max ' + stock : 'Backorder';
+    maxBadge.className = 'pcard-max' + (hasStock ? '' : ' is-backorder');
   }
 
   // Update add button
@@ -3078,6 +3054,96 @@ function showBookingDateAlert(message, type, icon) {
 </script>
 
 <style>
+/* ---------- Booking product cards ---------- */
+.pcard {
+  --accent: #4f46e5; --accent-dark: #4338ca;
+  position: relative; display: flex; flex-direction: column;
+  background: #fff; border-radius: 16px; overflow: hidden;
+  border: 1px solid #eef0f4; box-shadow: 0 2px 10px rgba(15, 23, 42, .05);
+  transition: transform .25s ease, box-shadow .25s ease, border-color .25s ease;
+}
+.pcard::before { content: ''; position: absolute; inset: 0 0 auto 0; height: 4px; z-index: 2;
+  background: linear-gradient(90deg, var(--accent), var(--accent-dark)); }
+.pcard:hover { transform: translateY(-4px); border-color: color-mix(in srgb, var(--accent) 35%, #fff);
+  box-shadow: 0 12px 28px color-mix(in srgb, var(--accent) 18%, transparent); }
+
+.pcard-media { position: relative; height: 170px; flex-shrink: 0; overflow: hidden;
+  background: color-mix(in srgb, var(--accent) 7%, #fff); }
+.pcard-img { width: 100%; height: 100%; object-fit: cover; transition: transform .4s ease; }
+.pcard:hover .pcard-img { transform: scale(1.04); }
+.pcard-placeholder { height: 100%; display: flex; align-items: center; justify-content: center;
+  background: radial-gradient(circle at 30% 20%, color-mix(in srgb, var(--accent) 18%, #fff), color-mix(in srgb, var(--accent) 6%, #fff)); }
+.pcard-initial { width: 72px; height: 72px; border-radius: 20px; display: flex; align-items: center; justify-content: center;
+  font-size: 2rem; font-weight: 700; color: #fff; transform: rotate(-6deg);
+  background: linear-gradient(135deg, var(--accent), var(--accent-dark));
+  box-shadow: 0 8px 20px color-mix(in srgb, var(--accent) 35%, transparent); }
+
+.pcard-stock, .pcard-discount { position: absolute; top: 12px; font-size: .7rem; font-weight: 600;
+  padding: 4px 9px; border-radius: 999px; backdrop-filter: blur(6px); display: inline-flex; gap: 4px; align-items: center; }
+.pcard-stock { right: 10px; }
+.pcard-stock.is-ok  { background: rgba(236, 253, 245, .92); color: #047857; }
+.pcard-stock.is-low { background: rgba(255, 247, 237, .95); color: #c2410c; }
+.pcard-stock.is-out { background: rgba(254, 242, 242, .95); color: #b91c1c; }
+.pcard-discount { left: 10px; background: #16a34a; color: #fff; }
+.pcard-edit { position: absolute; bottom: 10px; right: 10px; width: 32px; height: 32px; border-radius: 10px;
+  display: flex; align-items: center; justify-content: center; background: rgba(255,255,255,.92);
+  color: #475569; text-decoration: none; box-shadow: 0 2px 8px rgba(0,0,0,.1); opacity: 0; transition: opacity .2s; }
+.pcard:hover .pcard-edit, .pcard-edit:focus { opacity: 1; }
+.pcard-edit:hover { color: var(--accent); }
+
+.pcard-body { flex: 1; display: flex; flex-direction: column; padding: 14px 16px 16px; }
+.pcard-meta { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 6px; }
+.pcard-cat { font-size: .68rem; font-weight: 700; text-transform: uppercase; letter-spacing: .05em;
+  color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, #fff);
+  padding: 3px 8px; border-radius: 6px; max-width: 60%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pcard-sku { font-size: .68rem; color: #94a3b8; font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pcard-title { font-size: .98rem; font-weight: 600; color: #0f172a; line-height: 1.35; margin: 0 0 8px;
+  height: 2.7em; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+
+.pcard-price { display: flex; align-items: baseline; gap: 8px; }
+.pcard-amount { font-size: 1.3rem; font-weight: 700; color: var(--accent-dark); letter-spacing: -.01em; }
+.pcard-mrp { font-size: .8rem; color: #94a3b8; text-decoration: line-through; }
+.pcard-save { font-size: .7rem; font-weight: 700; color: #15803d; background: #dcfce7; padding: 2px 7px; border-radius: 6px; white-space: nowrap; }
+.pcard-tax { display: flex; align-items: center; gap: 6px; margin-top: 6px; height: 24px; font-size: .72rem; min-width: 0; }
+.pcard-tax-tag { font-weight: 700; padding: 2px 7px; border-radius: 6px; white-space: nowrap; }
+.pcard-tax-text { color: #64748b; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pcard-tax.has-gst .pcard-tax-tag { background: #eff6ff; color: #1d4ed8; border: 1px solid #bfdbfe; }
+.pcard-tax.no-gst  .pcard-tax-tag { background: #f1f5f9; color: #475569; border: 1px dashed #cbd5e1; }
+
+.pcard-actions { margin-top: auto; padding-top: 14px; display: flex; flex-direction: column; gap: 10px; }
+.pcard-option { height: 34px; }
+.pcard-option .form-select { height: 34px; font-size: .8rem; border-radius: 10px; border-color: #e2e8f0; }
+.pcard-option .form-select:focus { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 15%, transparent); }
+.pcard-option-single { height: 34px; display: flex; align-items: center; gap: 6px; font-size: .78rem; color: #64748b;
+  padding: 0 10px; border-radius: 10px; background: #f8fafc; border: 1px solid #f1f5f9; }
+.pcard-qty-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; height: 38px; }
+.pcard-qty { display: flex; align-items: center; height: 38px; border: 1px solid #e2e8f0; border-radius: 10px; overflow: hidden; background: #fff; }
+.pcard-qty button { width: 36px; height: 100%; border: 0; background: #f8fafc; color: var(--accent); font-size: 1rem; transition: background .15s; }
+.pcard-qty button:hover { background: color-mix(in srgb, var(--accent) 12%, #fff); }
+.pcard-qty input { width: 56px; height: 100%; border: 0; text-align: center; font-weight: 700; font-size: .95rem; -moz-appearance: textfield; }
+.pcard-qty input:focus { outline: none; background: color-mix(in srgb, var(--accent) 5%, #fff); }
+.pcard-qty input::-webkit-outer-spin-button, .pcard-qty input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+.pcard-max { font-size: .7rem; font-weight: 600; color: #64748b; background: #f1f5f9; padding: 3px 8px; border-radius: 999px; white-space: nowrap; }
+.pcard-cart { height: 42px; border: 0; border-radius: 12px; color: #fff; font-weight: 600; font-size: .88rem;
+  display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%;
+  background: linear-gradient(135deg, var(--accent), var(--accent-dark));
+  box-shadow: 0 4px 14px color-mix(in srgb, var(--accent) 30%, transparent); transition: filter .15s, transform .15s; }
+.pcard-cart:hover { filter: brightness(1.08); transform: translateY(-1px); }
+.pcard-cart:active { transform: translateY(0); }
+.pcard button { text-transform: none !important; letter-spacing: normal !important; }
+.pcard-qty button { border-radius: 0 !important; box-shadow: none !important; }
+.pcard-cart.is-disabled { background: #e2e8f0; color: #94a3b8; box-shadow: none; cursor: not-allowed; transform: none; }
+
+/* Shared by the per-repo ports: B2B slot, stock note slot, backorder max, image slider in the media box */
+.pcard-b2b { min-height: 24px; margin-top: 4px; }
+.pcard-b2b .badge, .pcard-b2b small { font-size: .7rem; }
+.pcard-note { min-height: 18px; font-size: .72rem; line-height: 1.25; margin-top: -4px; }
+.pcard-note small { margin-top: 0 !important; }
+.pcard-max.is-backorder { background: #fff7ed; color: #c2410c; }
+.pcard-media .pis, .pcard-media .pis-track { height: 100%; }
+.pcard-option .form-select { width: 100%; }
+
 /* Hover effects */
 .hover-lift {
   transition: transform 0.3s ease, box-shadow 0.3s ease;

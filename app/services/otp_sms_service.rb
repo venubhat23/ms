@@ -6,15 +6,29 @@ class OtpSmsService
 
   class << self
     def auth_key
-      Rails.application.credentials.dig(:msg91, :auth_key) || ENV['MSG91_AUTH_KEY']
+      # Hardcoded at the owner's explicit request (2026-12-12), knowing the repo
+      # is public. ENV / credentials still take priority when set.
+      Rails.application.credentials.dig(:msg91, :auth_key).presence ||
+        ENV['MSG91_AUTH_KEY'].presence ||
+        '599114AJOO8Cg66b1cde3bP1'
     end
 
     def sender_id
-      Rails.application.credentials.dig(:msg91, :sender_id) || ENV['MSG91_SENDER_ID']
+      Rails.application.credentials.dig(:msg91, :sender_id).presence ||
+        ENV['MSG91_SENDER_ID'].presence ||
+        'MARALI'
+    end
+
+    # DLT Principal Entity (PE) ID. Not sent in the OTP API call — MSG91 takes
+    # it from the DLT settings on the account/template — kept here for reference.
+    def dlt_entity_id
+      ENV['MSG91_DLT_PE_ID'].presence || '1101651210000100597'
     end
 
     def otp_template_id
-      Rails.application.credentials.dig(:msg91, :otp_template_id) || ENV['MSG91_OTP_TEMPLATE_ID']
+      Rails.application.credentials.dig(:msg91, :otp_template_id).presence ||
+        ENV['MSG91_OTP_TEMPLATE_ID'].presence ||
+        '6b1cc3d0051ef5d2c50796a2'
     end
 
     def configured?

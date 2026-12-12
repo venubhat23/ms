@@ -1,6 +1,6 @@
 class OtpVerification < ApplicationRecord
   OTP_LENGTH = 6
-  OTP_TTL = 5.minutes
+  OTP_TTL = 10.minutes # must match the MSG91 template text ("valid for 10 minutes")
   MAX_VERIFY_ATTEMPTS = 5
   RESEND_COOLDOWN = 60.seconds
   MAX_REQUESTS_PER_HOUR = 5

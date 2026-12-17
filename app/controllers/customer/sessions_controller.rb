@@ -8,7 +8,7 @@ class Customer::SessionsController < Customer::BaseController
     if session[:customer_id].present? && Customer.find_by(id: session[:customer_id])
       redirect_to customer_root_path and return
     end
-    # Show login form
+    @otp_enabled = SystemSetting.otp_login_enabled?
   end
 
   def create
@@ -26,8 +26,72 @@ class Customer::SessionsController < Customer::BaseController
       redirect_to customer_dashboard_path, notice: 'Successfully logged in!'
     else
       flash.now[:alert] = 'Invalid email/mobile or password.'
-      render :new
+      @otp_enabled = SystemSetting.otp_login_enabled?
+      @login_mode = 'password'
+      render :new, status: :unprocessable_entity
     end
+  end
+
+  # POST /customer/login/otp/send (JSON) — texts a 6-digit OTP to the mobile.
+  def send_otp
+    unless SystemSetting.otp_login_enabled?
+      return render json: { success: false, message: 'OTP login is currently disabled. Please use your password.' }, status: :forbidden
+    end
+
+    mobile = normalize_mobile_for_search(params[:mobile].to_s)
+    unless mobile
+      return render json: { success: false, message: 'Please enter a valid 10-digit mobile number.' }, status: :unprocessable_entity
+    end
+
+    status, retry_after = OtpVerification.rate_limit_status(mobile)
+    if status != :ok
+      message = status == :cooldown ? "Please wait #{retry_after}s before requesting another OTP." : 'Too many OTP requests. Please try again later.'
+      return render json: { success: false, message: message, retry_after: retry_after }, status: :too_many_requests
+    end
+
+    _record, otp_code = OtpVerification.generate!(mobile, purpose: 'login', request_ip: request.remote_ip)
+    result = OtpSmsService.send_otp(mobile, otp_code)
+
+    if result[:success]
+      render json: { success: true, message: "OTP sent to +91 #{mobile[0..1]}XXXXXX#{mobile[-2..]}",
+                     retry_after: OtpVerification::RESEND_COOLDOWN.to_i }
+    else
+      render json: { success: false, message: result[:error] || 'Failed to send OTP. Please try again.' }, status: :internal_server_error
+    end
+  end
+
+  # POST /customer/login/otp/verify (JSON) — checks the OTP and signs in.
+  def verify_otp
+    unless SystemSetting.otp_login_enabled?
+      return render json: { success: false, message: 'OTP login is currently disabled. Please use your password.' }, status: :forbidden
+    end
+
+    mobile = normalize_mobile_for_search(params[:mobile].to_s)
+    otp_code = params[:otp].to_s.gsub(/\D/, '')
+    if mobile.nil? || otp_code.length != OtpVerification::OTP_LENGTH
+      return render json: { success: false, message: 'Please enter the 6-digit OTP.' }, status: :unprocessable_entity
+    end
+
+    case OtpVerification.verify(mobile, otp_code, purpose: 'login')
+    when :verified
+      result = OtpLoginAccount.find_or_create(mobile)
+      if result[:error]
+        return render json: { success: false, message: result[:error] }, status: :forbidden
+      end
+
+      sign_in_customer(result[:customer])
+      flash[:notice] = result[:is_new_user] ? 'Welcome to Marali Santhe! Your account is ready.' : 'Successfully logged in!'
+      render json: { success: true, redirect_url: customer_dashboard_path }
+    when :expired
+      render json: { success: false, message: 'OTP has expired. Please request a new one.' }, status: :unprocessable_entity
+    when :too_many_attempts
+      render json: { success: false, message: 'Too many incorrect attempts. Please request a new OTP.' }, status: :too_many_requests
+    else
+      render json: { success: false, message: 'Incorrect OTP. Please try again.' }, status: :unprocessable_entity
+    end
+  rescue ActiveRecord::RecordInvalid => e
+    Rails.logger.error "Customer web OTP login failed for #{mobile}: #{e.message}"
+    render json: { success: false, message: 'Could not sign you in. Please use your password or contact support.' }, status: :unprocessable_entity
   end
 
   def destroy

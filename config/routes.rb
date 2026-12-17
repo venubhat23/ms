@@ -1306,6 +1306,8 @@ Rails.application.routes.draw do
     # Authentication routes
     get '/login', to: 'sessions#new', as: 'login'
     post '/login', to: 'sessions#create'
+    post '/login/otp/send',   to: 'sessions#send_otp',   as: 'login_otp_send'
+    post '/login/otp/verify', to: 'sessions#verify_otp', as: 'login_otp_verify'
     delete '/logout', to: 'sessions#destroy', as: 'logout'
     get '/logout', to: 'sessions#logout_redirect'
     get '/register', to: 'registrations#new', as: 'register'

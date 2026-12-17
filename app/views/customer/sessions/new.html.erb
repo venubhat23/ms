@@ -51,6 +51,125 @@
   .login-form .forgot-link:hover {
     text-decoration: underline;
   }
+
+  /* ---- Login mode switch (OTP / Password) ---- */
+  .login-switch {
+    position: relative;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    background: var(--green-light);
+    border: 1px solid rgba(93, 130, 51, 0.15);
+    border-radius: 14px;
+    padding: 5px;
+    margin-bottom: 22px;
+  }
+  .login-switch .switch-thumb {
+    position: absolute;
+    top: 5px; bottom: 5px; left: 5px;
+    width: calc(50% - 5px);
+    border-radius: 10px;
+    background: linear-gradient(135deg, var(--green) 0%, var(--green-mid) 100%);
+    box-shadow: 0 6px 14px rgba(93, 130, 51, 0.3);
+    transition: transform 0.35s cubic-bezier(.4, 1.4, .6, 1);
+  }
+  .login-switch[data-mode="password"] .switch-thumb { transform: translateX(100%); }
+  .login-switch button {
+    position: relative; z-index: 1;
+    border: 0; background: transparent;
+    padding: 10px 8px;
+    font-weight: 600; font-size: 0.95rem;
+    color: var(--green-dark);
+    border-radius: 10px;
+    transition: color 0.25s ease;
+    display: flex; align-items: center; justify-content: center; gap: 6px;
+  }
+  .login-switch button.active { color: #fff; }
+  .login-switch .badge-rec {
+    font-size: 0.62rem; font-weight: 700; letter-spacing: .4px;
+    background: var(--gold); color: #fff;
+    padding: 2px 6px; border-radius: 20px; text-transform: uppercase;
+  }
+  .login-switch button.active .badge-rec { background: rgba(255,255,255,.25); }
+  .login-switch button { white-space: nowrap; }
+  @media (max-width: 440px) {
+    .login-switch button { font-size: 0.88rem; padding: 10px 4px; }
+    .login-switch .badge-rec { display: none; }
+  }
+
+  .login-pane { display: none; }
+  .login-pane.active { display: block; animation: paneIn 0.35s ease; }
+  @keyframes paneIn {
+    from { opacity: 0; transform: translateY(8px); }
+    to   { opacity: 1; transform: translateY(0); }
+  }
+
+  /* ---- OTP pane ---- */
+  .otp-step { display: none; }
+  .otp-step.active { display: block; animation: paneIn 0.35s ease; }
+  .otp-prefix { font-weight: 600; color: var(--green-dark); }
+  .otp-hint {
+    font-size: 0.85rem; color: var(--muted);
+    display: flex; align-items: center; gap: 6px;
+    margin: -4px 0 16px;
+  }
+  .otp-sent-to {
+    text-align: center; margin-bottom: 18px; color: var(--muted); font-size: 0.92rem;
+  }
+  .otp-sent-to strong { color: var(--text); letter-spacing: .5px; }
+  .otp-sent-to a { color: var(--green); font-weight: 600; text-decoration: none; margin-left: 6px; }
+  .otp-sent-to a:hover { text-decoration: underline; }
+
+  .otp-boxes {
+    display: flex; justify-content: center; gap: 10px;
+    margin-bottom: 18px;
+  }
+  .otp-boxes input {
+    width: 48px; height: 56px;
+    text-align: center;
+    font-size: 1.5rem; font-weight: 700;
+    color: var(--green-dark);
+    border: 2px solid #e5e7eb;
+    border-radius: 12px;
+    background: #fff;
+    outline: none;
+    transition: border-color .2s ease, box-shadow .2s ease, transform .15s ease;
+  }
+  .otp-boxes input:focus {
+    border-color: var(--green);
+    box-shadow: 0 0 0 4px rgba(93, 130, 51, 0.15);
+    transform: translateY(-2px);
+  }
+  .otp-boxes input.filled { border-color: var(--green-mid); background: var(--green-light); }
+  .otp-boxes.error input { border-color: var(--red); animation: shake .4s ease; }
+  .otp-boxes.success input { border-color: var(--green); background: #e8f5e0; }
+  @keyframes shake {
+    0%, 100% { transform: translateX(0); }
+    20%, 60% { transform: translateX(-6px); }
+    40%, 80% { transform: translateX(6px); }
+  }
+  @media (max-width: 400px) {
+    .otp-boxes { gap: 6px; }
+    .otp-boxes input { width: 40px; height: 50px; font-size: 1.3rem; }
+  }
+
+  .otp-resend { text-align: center; font-size: 0.9rem; color: var(--muted); margin-top: 4px; }
+  .otp-resend button {
+    border: 0; background: none; padding: 0;
+    color: var(--green); font-weight: 600;
+  }
+  .otp-resend button:disabled { color: var(--muted); cursor: not-allowed; }
+
+  .otp-msg {
+    display: none;
+    border-radius: 12px; padding: 10px 14px;
+    font-size: 0.9rem; margin-bottom: 16px;
+  }
+  .otp-msg.show { display: flex; gap: 8px; align-items: flex-start; animation: paneIn .25s ease; }
+  .otp-msg.ok  { background: #e8f5e0; color: var(--green-dark); }
+  .otp-msg.err { background: #fdecee; color: #a61e2d; }
+
+  .btn-login .spinner-border { width: 1rem; height: 1rem; border-width: .15em; margin-right: 8px; vertical-align: -2px; }
+  .btn-login:disabled { opacity: .75; }
 </style>
 
 <div class="welcome-section">
@@ -61,6 +180,66 @@
   <p class="welcome-subtitle">Sign in to continue to your organic journey with Marali Santhe</p>
 </div>
 
+<% mode = @login_mode || (@otp_enabled ? 'otp' : 'password') %>
+
+<% if @otp_enabled %>
+  <div class="login-switch" id="loginSwitch" data-mode="<%= mode %>" role="tablist">
+    <span class="switch-thumb"></span>
+    <button type="button" role="tab" data-mode="otp" class="<%= 'active' if mode == 'otp' %>">
+      <i class="bi bi-phone-vibrate"></i> Login with OTP <span class="badge-rec">Fast</span>
+    </button>
+    <button type="button" role="tab" data-mode="password" class="<%= 'active' if mode == 'password' %>">
+      <i class="bi bi-key"></i> Password
+    </button>
+  </div>
+
+  <div class="login-pane <%= 'active' if mode == 'otp' %>" id="paneOtp">
+    <div class="otp-msg" id="otpMsg"><i class="bi"></i><span></span></div>
+
+    <!-- Step 1: mobile number -->
+    <form class="otp-step active login-form" id="otpStepMobile" novalidate data-turbo="false">
+      <div class="form-group">
+        <div class="input-group">
+          <span class="input-group-text"><i class="bi bi-phone me-1"></i><span class="otp-prefix">+91</span></span>
+          <input type="tel" id="otpMobile" class="form-control" inputmode="numeric" maxlength="10"
+                 autocomplete="tel-national" placeholder="Enter your 10-digit mobile number"
+                 <%= 'autofocus' if mode == 'otp' %>>
+        </div>
+      </div>
+      <p class="otp-hint"><i class="bi bi-shield-lock"></i>We'll text you a 6-digit code. New here? Your account is created automatically.</p>
+      <div class="d-grid mb-4">
+        <button type="submit" class="btn btn-login" id="otpSendBtn">
+          <i class="bi bi-send me-2"></i>Send OTP
+        </button>
+      </div>
+    </form>
+
+    <!-- Step 2: enter OTP -->
+    <form class="otp-step login-form" id="otpStepVerify" novalidate data-turbo="false">
+      <div class="otp-sent-to">
+        Code sent to <strong id="otpSentTo"></strong>
+        <a href="#" id="otpChange"><i class="bi bi-pencil-square"></i> Change</a>
+      </div>
+      <div class="otp-boxes" id="otpBoxes">
+        <% 6.times do |i| %>
+          <input type="text" inputmode="numeric" maxlength="1" pattern="[0-9]*"
+                 aria-label="OTP digit <%= i + 1 %>" <%= 'autocomplete=one-time-code' if i.zero? %>>
+        <% end %>
+      </div>
+      <div class="d-grid mb-3">
+        <button type="submit" class="btn btn-login" id="otpVerifyBtn">
+          <i class="bi bi-check2-circle me-2"></i>Verify &amp; Sign In
+        </button>
+      </div>
+      <div class="otp-resend">
+        Didn't get it? <button type="button" id="otpResend" disabled>Resend OTP</button>
+        <span id="otpTimer"></span>
+      </div>
+    </form>
+  </div>
+<% end %>
+
+<div class="login-pane <%= 'active' if mode == 'password' %>" id="panePassword">
 <%= form_with url: customer_login_path, method: :post, local: true, class: "needs-validation login-form", novalidate: true do |f| %>
   <div class="form-group">
     <div class="input-group">
@@ -69,7 +248,7 @@
                       class: "form-control",
                       placeholder: "Enter your email or mobile number",
                       required: true,
-                      autofocus: true %>
+                      autofocus: !@otp_enabled %>
     </div>
   </div>
 
@@ -97,6 +276,7 @@
     <%= f.submit "Sign In to Account", class: "btn btn-login" %>
   </div>
 <% end %>
+</div>
 
 <div class="auth-links">
   <div class="auth-separator">
@@ -142,3 +322,214 @@
     }, false);
   })();
 </script>
+
+<% if @otp_enabled %>
+<script>
+  (function() {
+    var sendUrl   = '<%= customer_login_otp_send_path %>';
+    var verifyUrl = '<%= customer_login_otp_verify_path %>';
+    var csrf = (document.querySelector('meta[name="csrf-token"]') || {}).content;
+
+    var sw = document.getElementById('loginSwitch');
+    var panes = { otp: document.getElementById('paneOtp'), password: document.getElementById('panePassword') };
+    var msg = document.getElementById('otpMsg');
+    var stepMobile = document.getElementById('otpStepMobile');
+    var stepVerify = document.getElementById('otpStepVerify');
+    var mobileInput = document.getElementById('otpMobile');
+    var sendBtn = document.getElementById('otpSendBtn');
+    var verifyBtn = document.getElementById('otpVerifyBtn');
+    var boxesWrap = document.getElementById('otpBoxes');
+    var boxes = Array.prototype.slice.call(boxesWrap.querySelectorAll('input'));
+    var resendBtn = document.getElementById('otpResend');
+    var timerEl = document.getElementById('otpTimer');
+    var mobile = '';
+    var timer = null;
+
+    // ---- mode switch ----
+    sw.querySelectorAll('button').forEach(function(btn) {
+      btn.addEventListener('click', function() {
+        var mode = btn.dataset.mode;
+        sw.dataset.mode = mode;
+        sw.querySelectorAll('button').forEach(function(b) { b.classList.toggle('active', b === btn); });
+        Object.keys(panes).forEach(function(k) { panes[k].classList.toggle('active', k === mode); });
+        hideMsg();
+        var focusEl = mode === 'otp'
+          ? (stepVerify.classList.contains('active') ? boxes[0] : mobileInput)
+          : panes.password.querySelector('input[type=text], input[type=email]');
+        if (focusEl) setTimeout(function() { focusEl.focus(); }, 50);
+      });
+    });
+
+    function showMsg(text, ok) {
+      msg.className = 'otp-msg show ' + (ok ? 'ok' : 'err');
+      msg.querySelector('i').className = 'bi ' + (ok ? 'bi-check-circle-fill' : 'bi-exclamation-triangle-fill');
+      msg.querySelector('span').textContent = text;
+    }
+    function hideMsg() { msg.className = 'otp-msg'; }
+
+    function busy(btn, on, label) {
+      if (on) {
+        btn.dataset.html = btn.innerHTML;
+        btn.disabled = true;
+        btn.innerHTML = '<span class="spinner-border" role="status"></span>' + label;
+      } else {
+        btn.disabled = false;
+        if (btn.dataset.html) btn.innerHTML = btn.dataset.html;
+      }
+    }
+
+    function post(url, data) {
+      return fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-Token': csrf },
+        credentials: 'same-origin',
+        body: JSON.stringify(data)
+      }).then(function(r) {
+        return r.json().catch(function() { return { success: false, message: 'Something went wrong. Please try again.' }; });
+      }).catch(function() {
+        return { success: false, message: 'Network error. Please check your connection.' };
+      });
+    }
+
+    function startCountdown(seconds) {
+      clearInterval(timer);
+      var left = seconds || 60;
+      resendBtn.disabled = true;
+      timerEl.textContent = 'in ' + left + 's';
+      timer = setInterval(function() {
+        left -= 1;
+        if (left <= 0) {
+          clearInterval(timer);
+          resendBtn.disabled = false;
+          timerEl.textContent = '';
+        } else {
+          timerEl.textContent = 'in ' + left + 's';
+        }
+      }, 1000);
+    }
+
+    function goStep(step) {
+      stepMobile.classList.toggle('active', step === 'mobile');
+      stepVerify.classList.toggle('active', step === 'verify');
+    }
+
+    function sendOtp(btn) {
+      busy(btn, true, 'Sending...');
+      return post(sendUrl, { mobile: mobile }).then(function(res) {
+        busy(btn, false);
+        if (res.success) {
+          showMsg(res.message || 'OTP sent!', true);
+          document.getElementById('otpSentTo').textContent = '+91 ' + mobile.slice(0, 5) + ' ' + mobile.slice(5);
+          goStep('verify');
+          clearBoxes();
+          boxes[0].focus();
+          startCountdown(res.retry_after);
+        } else {
+          showMsg(res.message || 'Could not send OTP.', false);
+          if (res.retry_after && stepVerify.classList.contains('active')) startCountdown(res.retry_after);
+        }
+      });
+    }
+
+    // ---- step 1 ----
+    mobileInput.addEventListener('input', function() {
+      mobileInput.value = mobileInput.value.replace(/\D/g, '').slice(0, 10);
+    });
+    stepMobile.addEventListener('submit', function(e) {
+      e.preventDefault();
+      var m = mobileInput.value.replace(/\D/g, '');
+      if (!/^[6-9]\d{9}$/.test(m)) {
+        showMsg('Please enter a valid 10-digit mobile number.', false);
+        mobileInput.focus();
+        return;
+      }
+      mobile = m;
+      sendOtp(sendBtn);
+    });
+
+    document.getElementById('otpChange').addEventListener('click', function(e) {
+      e.preventDefault();
+      clearInterval(timer);
+      hideMsg();
+      goStep('mobile');
+      mobileInput.focus();
+      mobileInput.select();
+    });
+
+    resendBtn.addEventListener('click', function() { sendOtp(resendBtn); });
+
+    // ---- step 2: OTP boxes ----
+    function clearBoxes() {
+      boxes.forEach(function(b) { b.value = ''; b.classList.remove('filled'); });
+      boxesWrap.classList.remove('error', 'success');
+    }
+    function code() { return boxes.map(function(b) { return b.value; }).join(''); }
+    function fillFrom(index, digits) {
+      digits.split('').forEach(function(d, i) {
+        var b = boxes[index + i];
+        if (b) { b.value = d; b.classList.add('filled'); }
+      });
+      var next = Math.min(index + digits.length, boxes.length - 1);
+      boxes[next].focus();
+      if (code().length === boxes.length) verify();
+    }
+
+    boxes.forEach(function(box, i) {
+      box.addEventListener('input', function() {
+        boxesWrap.classList.remove('error');
+        var digits = box.value.replace(/\D/g, '');
+        box.value = '';
+        box.classList.remove('filled');
+        if (digits) fillFrom(i, digits.slice(0, boxes.length - i));
+      });
+      box.addEventListener('keydown', function(e) {
+        if (e.key === 'Backspace' && !box.value && i > 0) {
+          boxes[i - 1].value = '';
+          boxes[i - 1].classList.remove('filled');
+          boxes[i - 1].focus();
+          e.preventDefault();
+        } else if (e.key === 'ArrowLeft' && i > 0) {
+          boxes[i - 1].focus();
+        } else if (e.key === 'ArrowRight' && i < boxes.length - 1) {
+          boxes[i + 1].focus();
+        }
+      });
+      box.addEventListener('paste', function(e) {
+        var text = (e.clipboardData || window.clipboardData).getData('text').replace(/\D/g, '');
+        if (!text) return;
+        e.preventDefault();
+        clearBoxes();
+        fillFrom(0, text.slice(0, boxes.length));
+      });
+      box.addEventListener('focus', function() { box.select(); });
+    });
+
+    var verifying = false;
+    function verify() {
+      var otp = code();
+      if (otp.length !== boxes.length) {
+        showMsg('Please enter the 6-digit OTP.', false);
+        boxesWrap.classList.add('error');
+        return;
+      }
+      if (verifying) return;
+      verifying = true;
+      busy(verifyBtn, true, 'Verifying...');
+      post(verifyUrl, { mobile: mobile, otp: otp }).then(function(res) {
+        if (res.success) {
+          boxesWrap.classList.add('success');
+          showMsg('Verified! Signing you in...', true);
+          window.location.href = res.redirect_url;
+          return;
+        }
+        verifying = false;
+        busy(verifyBtn, false);
+        showMsg(res.message || 'Incorrect OTP.', false);
+        boxesWrap.classList.add('error');
+        setTimeout(function() { clearBoxes(); boxes[0].focus(); }, 450);
+      });
+    }
+    stepVerify.addEventListener('submit', function(e) { e.preventDefault(); verify(); });
+  })();
+</script>
+<% end %>

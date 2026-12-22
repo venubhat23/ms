@@ -3,7 +3,10 @@
 # and the web customer login (/customer/login, OTP tab) so both land on the
 # SAME account the customer gets with username + password:
 #   1. A User with this mobile (any stored format) — must be an active
-#      customer; staff numbers (admin/agent/delivery) must use password login.
+#      customer. A staff number (admin/agent/delivery) is allowed only when a
+#      Customer has the same number: they log in as that Customer, never as
+#      the staff user (:user is then the Customer itself, like the direct
+#      Customer branch of POST /auth/login). Otherwise staff use a password.
 #   2. No User but an existing Customer (created by admin, storefront, POS…)
 #      — create the User login for that Customer instead of a duplicate.
 #   3. Nobody — create a fresh User + Customer.
@@ -18,13 +21,13 @@ class OtpLoginAccount
   # { error:, not_found: true/false }.
   def self.check(mobile)
     user = find_by_mobile_variants(User, mobile)
-    if user
-      return { error: 'This number is linked to a staff account. Please log in with your password.', not_found: false } unless user.customer?
+    if user&.customer?
       return { error: 'Your account is inactive. Please contact support.', not_found: false } unless user.status
       return nil
     end
 
     customer = find_by_mobile_variants(Customer, mobile)
+    return { error: 'This number is linked to a staff account. Please log in with your password.', not_found: false } if user && !customer
     return { error: NOT_FOUND_MESSAGE, not_found: true } unless customer
     return { error: 'Your account is inactive. Please contact support.', not_found: false } if customer.status == false
     nil
@@ -47,7 +50,10 @@ class OtpLoginAccount
 
     if user
       unless user.customer?
-        return { error: 'This number is linked to a staff account. Please log in with username and password.' }
+        customer = find_by_mobile_variants(Customer, mobile)
+        return { error: 'This number is linked to a staff account. Please log in with username and password.' } unless customer
+        return { error: 'Your account is inactive. Please contact support.' } if customer.status == false
+        return { user: customer, customer: customer, is_new_user: false }
       end
       return { error: 'Your account is inactive. Please contact support.' } unless user.status
 

@@ -771,7 +771,8 @@ class Api::V1::Mobile::AuthenticationController < Api::V1::BaseController
   # Lookup mirrors POST /auth/login so OTP lands on the SAME account the
   # customer gets with username + password:
   #   1. A User with this mobile (any stored format) — must be an active
-  #      customer; staff numbers (admin/agent/delivery) must use password login.
+  #      customer; a staff number (admin/agent/delivery) gets in only as the
+  #      Customer with the same number (user: is then that Customer).
   #   2. No User but an existing Customer (created by admin, storefront, POS…)
   #      — create the User login for that Customer instead of a duplicate.
   #   3. Nobody — create a fresh User + Customer; the app can then ask for

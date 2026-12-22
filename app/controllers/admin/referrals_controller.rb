@@ -186,13 +186,24 @@ class Admin::ReferralsController < ApplicationController
 
     # total_in_period/conversions_in_period reused for the rate below instead
     # of calculate_conversion_rate(start_date) re-running the same 2 queries.
-    total_in_period = Referral.where(created_at: start_date..).count
-    conversions_in_period = Referral.converted.where(created_at: start_date..).count
+    # All four figures come from one pass over the period's referrals.
+    top_customers = Customer.joins(:referrals)
+                            .group('customers.id', 'customers.first_name', 'customers.last_name')
+                            .order('COUNT(referrals.id) DESC').limit(10).async_count
+    top_affiliates = Affiliate.joins(:referrals)
+                              .group('affiliates.id', 'affiliates.first_name', 'affiliates.last_name')
+                              .order('COUNT(referrals.id) DESC').limit(10).async_count
+    total_in_period, conversions_in_period, customer_referrals, affiliate_referrals = Referral.where(created_at: start_date..).pick(
+      Arel.sql('COUNT(*)'),
+      Arel.sql("COUNT(*) FILTER (WHERE referrals.status = 'converted')"),
+      Arel.sql('COUNT(*) FILTER (WHERE referrals.referring_customer_id IS NOT NULL)'),
+      Arel.sql('COUNT(*) FILTER (WHERE referrals.affiliate_id IS NOT NULL)')
+    )
 
     @referrals_data = {
       total_in_period: total_in_period,
-      customer_referrals_in_period: Referral.customer_referrals.where(created_at: start_date..).count,
-      affiliate_referrals_in_period: Referral.affiliate_referrals.where(created_at: start_date..).count,
+      customer_referrals_in_period: customer_referrals,
+      affiliate_referrals_in_period: affiliate_referrals,
       conversions_in_period: conversions_in_period,
       conversion_rate_in_period: total_in_period > 0 ? ((conversions_in_period.to_f / total_in_period) * 100).round(2) : 0
     }
@@ -208,17 +219,8 @@ class Admin::ReferralsController < ApplicationController
                                 .count
 
     # Top referrers
-    @top_customer_referrers = Customer.joins(:referrals)
-                                    .group('customers.id', 'customers.first_name', 'customers.last_name')
-                                    .order('COUNT(referrals.id) DESC')
-                                    .limit(10)
-                                    .count
-
-    @top_affiliate_referrers = Affiliate.joins(:referrals)
-                                      .group('affiliates.id', 'affiliates.first_name', 'affiliates.last_name')
-                                      .order('COUNT(referrals.id) DESC')
-                                      .limit(10)
-                                      .count
+    @top_customer_referrers = top_customers.value
+    @top_affiliate_referrers = top_affiliates.value
   end
 
   private

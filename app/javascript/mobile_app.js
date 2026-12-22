@@ -127,6 +127,109 @@
   // Close before Turbo snapshots the page so Back doesn't restore an open drawer.
   document.addEventListener("turbo:before-cache", function () { setDrawer(false) })
 
+  // Dropdown menus (the "..." row actions) are cut off by the overflow:hidden
+  // that layout_fix.css forces on tables, cards and containers. While open, the
+  // menu moves to <body>, where nothing can clip it, and goes back on close.
+  var openMenu = null
+
+  function placeMenu() {
+    if (!openMenu) return
+
+    var gap = 4
+    var edge = 8
+    var menu = openMenu.menu
+    var button = openMenu.toggle.getBoundingClientRect()
+    var viewWidth = document.documentElement.clientWidth
+    var viewHeight = window.innerHeight
+    var below = viewHeight - button.bottom - gap - edge
+    var above = button.top - gap - edge
+
+    menu.style.maxHeight = "none"
+    var needed = menu.offsetHeight
+    var goUp = needed > below && above > below
+    var height = Math.min(needed, Math.max(goUp ? above : below, 80))
+    menu.style.maxHeight = height + "px"
+
+    var top = goUp ? button.top - gap - height : button.bottom + gap
+    var width = menu.offsetWidth
+    // Line up with whichever side of the button has room for the menu.
+    var left = button.left + width + edge <= viewWidth && !menu.classList.contains("dropdown-menu-end")
+      ? button.left
+      : button.right - width
+    left = Math.max(edge, Math.min(left, viewWidth - width - edge))
+    top = Math.max(edge, Math.min(top, viewHeight - height - edge))
+
+    menu.style.setProperty("--ms-menu-top", top + "px")
+    menu.style.setProperty("--ms-menu-left", left + "px")
+  }
+
+  function returnMenu() {
+    if (!openMenu) return
+
+    var menu = openMenu.menu
+    var marker = openMenu.marker
+    openMenu = null
+    menu.classList.remove("ms-floating-menu")
+    menu.style.removeProperty("max-height")
+    menu.style.removeProperty("--ms-menu-top")
+    menu.style.removeProperty("--ms-menu-left")
+    // The row can be gone by now if the page redrew the table.
+    if (marker.isConnected) marker.parentNode.replaceChild(menu, marker)
+    else menu.remove()
+  }
+
+  document.addEventListener("show.bs.dropdown", function (event) {
+    var toggle = event.target
+    if (event.defaultPrevented || !toggle.closest || !toggle.closest(".main-content")) return
+    var menu = toggle.parentNode.querySelector(".dropdown-menu")
+    if (!menu) return
+
+    returnMenu()
+    var marker = document.createComment("dropdown menu")
+    menu.parentNode.replaceChild(marker, menu)
+    menu.classList.add("ms-floating-menu")
+    document.body.appendChild(menu)
+    openMenu = { toggle: toggle, menu: menu, marker: marker }
+  })
+
+  document.addEventListener("shown.bs.dropdown", placeMenu)
+  document.addEventListener("hidden.bs.dropdown", function (event) {
+    if (openMenu && openMenu.toggle === event.target) returnMenu()
+  })
+  window.addEventListener("resize", placeMenu)
+  window.addEventListener("scroll", function (event) {
+    if (openMenu && event.target !== openMenu.menu) placeMenu()
+  }, true)
+
+  // Bootstrap finds a menu's button by its place in the page, so its keyboard
+  // support has to be repeated here while the menu sits in <body>.
+  window.addEventListener("keydown", function (event) {
+    if (!openMenu) return
+
+    var toggle = openMenu.toggle
+    var inMenu = openMenu.menu.contains(event.target)
+    if (!inMenu && !(event.key === "Tab" && !event.shiftKey && toggle.contains(event.target))) return
+    if (["Tab", "Escape", "ArrowDown", "ArrowUp"].indexOf(event.key) === -1) return
+
+    var items = Array.prototype.slice.call(openMenu.menu.querySelectorAll(".dropdown-item:not(.disabled):not(:disabled)"))
+    var back = event.key === "ArrowUp" || (event.key === "Tab" && event.shiftKey)
+    var next = items[items.indexOf(document.activeElement) + (back ? -1 : 1)]
+
+    event.stopImmediatePropagation()
+    if (event.key === "Escape" || (event.key === "Tab" && !next)) {
+      if (event.key === "Escape") event.preventDefault()
+      window.bootstrap.Dropdown.getOrCreateInstance(toggle).hide()
+      toggle.focus()
+      return
+    }
+    event.preventDefault()
+    if (next) next.focus()
+  }, true)
+
+  document.addEventListener("turbo:before-cache", function () {
+    if (openMenu) window.bootstrap.Dropdown.getOrCreateInstance(openMenu.toggle).hide()
+  })
+
   function onPageLoad() {
     wrapTables()
     stackTables()

@@ -14,21 +14,23 @@ class Admin::ProductSummaryController < Admin::ApplicationController
   def index
     @tab = TABS.include?(params[:tab]) ? params[:tab] : "main"
 
-    @tab_counts = {
-      "main"       => Product.count,
-      "franchises" => Franchise.active.count,
-      "stores"     => Store.active.where(is_main_inventory: [false, nil]).count
-    }
+    # Counts and search options run in the background while the tab loads.
+    main_count      = Product.async_count
+    franchise_count = Franchise.active.async_count
+    store_count     = Store.active.where(is_main_inventory: [false, nil]).async_count
 
     # Options for the Select2 product search in the hero (filters the visible
     # table client-side, so every tab uses the same full product list).
-    @search_products = Product.order(:name).pluck(:id, :name, :sku)
+    search_products = Product.order(:name).async_pluck(:id, :name, :sku)
 
     case @tab
     when "main"       then load_main
     when "franchises" then load_franchises
     when "stores"     then load_stores
     end
+
+    @search_products = search_products.value
+    @tab_counts = { "main" => main_count.value, "franchises" => franchise_count.value, "stores" => store_count.value }
   end
 
   private

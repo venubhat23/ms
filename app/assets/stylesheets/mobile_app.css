@@ -1,6 +1,21 @@
 /* Phone-screen fixes shared by every portal. The older stylesheets force most
    layout with !important, so overrides here have to as well. */
 
+/* An open dropdown menu, moved to <body> by mobile_app.js so that no table or
+   card can clip it. Has to beat Popper's inline styles and per-page rules. */
+body > .dropdown-menu.ms-floating-menu {
+  position: fixed !important;
+  top: var(--ms-menu-top, 0) !important;
+  left: var(--ms-menu-left, 0) !important;
+  right: auto !important;
+  bottom: auto !important;
+  margin: 0 !important;
+  transform: none !important;
+  max-width: calc(100vw - 16px);
+  overflow-y: auto !important;
+  z-index: 2000 !important;
+}
+
 @media screen and (max-width: 768px) {
   html, body {
     max-width: 100%;

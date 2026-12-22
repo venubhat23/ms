@@ -1,12 +1,22 @@
+<%# barcode_popup: true when the page also renders admin/products/barcode_modal,
+    so codes can be mapped, changed and printed from here. %>
+<% barcode_popup = local_assigns.fetch(:barcode_popup, false) %>
 <div class="card border-0 shadow-sm mt-4">
   <div class="card-header bg-transparent border-0 d-flex align-items-center justify-content-between">
     <h5 class="mb-0">
       <i class="bi bi-layers me-2 text-primary"></i>
       Quantity Variants (<%= product.product_variants.size %>)
     </h5>
-    <%= link_to edit_variants_admin_product_path(product), class: "btn btn-sm btn-outline-primary" do %>
-      <i class="bi bi-pencil me-1"></i> Edit Variants
-    <% end %>
+    <div class="d-flex flex-wrap gap-2">
+      <% if barcode_popup %>
+        <button type="button" class="btn btn-sm btn-outline-secondary" data-barcode-url="<%= barcodes_admin_product_path(product) %>" data-barcode-save-url="<%= update_barcode_admin_product_path(product) %>">
+          <i class="bi bi-qr-code me-1"></i> QR / Barcode
+        </button>
+      <% end %>
+      <%= link_to edit_variants_admin_product_path(product), class: "btn btn-sm btn-outline-primary" do %>
+        <i class="bi bi-pencil me-1"></i> Edit Variants
+      <% end %>
+    </div>
   </div>
   <div class="card-body p-0">
     <div class="table-responsive">
@@ -14,6 +24,7 @@
         <thead class="table-light">
           <tr>
             <th class="border-0 fw-semibold ps-3">Variant</th>
+            <th class="border-0 fw-semibold">QR Code</th>
             <th class="border-0 fw-semibold">Buying Price</th>
             <th class="border-0 fw-semibold">Selling Price</th>
             <th class="border-0 fw-semibold">B2B Price</th>
@@ -35,6 +46,9 @@
                     <span class="badge bg-primary-subtle text-primary">Default</span>
                   <% end %>
                 </div>
+              </td>
+              <td>
+                <%= render 'admin/products/qr_code', code: v.barcode %>
               </td>
               <td>
                 <% if v.buying_price.present? %>

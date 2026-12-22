@@ -2,20 +2,29 @@
     renders nothing if the tables aren't migrated yet or anything errors. %>
 <%
   returns_panel = begin
-    conn = ActiveRecord::Base.connection
-    if conn.data_source_exists?('credit_notes') && conn.data_source_exists?('debit_notes')
+    # CreditNote.table_exists? reads the in-process schema cache; asking the
+    # connection directly is a DB round trip per call.
+    if CreditNote.table_exists? && DebitNote.table_exists?
       month_start = Date.current.beginning_of_month
+      # Sent together on background connections: count + total + month total +
+      # units in one query per note type, next to the two "recent" lists.
+      figures = lambda do |model, items, date_column|
+        model.async_pick(
+          Arel.sql('COUNT(*)'),
+          Arel.sql('COALESCE(SUM(total_amount), 0)'),
+          Arel.sql(model.sanitize_sql_array(["COALESCE(SUM(total_amount) FILTER (WHERE #{date_column} >= ?), 0)", month_start])),
+          Arel.sql("(#{items.select(Arel.sql('COALESCE(SUM(quantity), 0)')).to_sql})")
+        )
+      end
+      cn_figures = figures.(CreditNote, CreditNoteItem, 'credit_date')
+      dn_figures = figures.(DebitNote, DebitNoteItem, 'debit_date')
+      cn_recent = CreditNote.includes(:booking, :customer, credit_note_items: [:product, :product_variant]).recent.limit(5).load_async
+      dn_recent = DebitNote.includes(:vendor, :vendor_purchase, debit_note_items: [:product, :product_variant]).recent.limit(5).load_async
+      cn_count, cn_amount, cn_month, cn_units = cn_figures.value
+      dn_count, dn_amount, dn_month, dn_units = dn_figures.value
       {
-        cn_amount: CreditNote.sum(:total_amount).to_f,
-        cn_month: CreditNote.where('credit_date >= ?', month_start).sum(:total_amount).to_f,
-        cn_count: CreditNote.count,
-        cn_units: CreditNoteItem.sum(:quantity).to_f,
-        cn_recent: CreditNote.includes(:booking, :customer, credit_note_items: [:product, :product_variant]).recent.limit(5).to_a,
-        dn_amount: DebitNote.sum(:total_amount).to_f,
-        dn_month: DebitNote.where('debit_date >= ?', month_start).sum(:total_amount).to_f,
-        dn_count: DebitNote.count,
-        dn_units: DebitNoteItem.sum(:quantity).to_f,
-        dn_recent: DebitNote.includes(:vendor, :vendor_purchase, debit_note_items: [:product, :product_variant]).recent.limit(5).to_a
+        cn_amount: cn_amount.to_f, cn_month: cn_month.to_f, cn_count: cn_count, cn_units: cn_units.to_f, cn_recent: cn_recent.to_a,
+        dn_amount: dn_amount.to_f, dn_month: dn_month.to_f, dn_count: dn_count, dn_units: dn_units.to_f, dn_recent: dn_recent.to_a
       }
     end
   rescue StandardError => e

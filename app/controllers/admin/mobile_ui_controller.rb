@@ -52,9 +52,13 @@ class Admin::MobileUiController < ActionController::Base
       @bookings = @bookings.where(status: params[:status])
     end
 
-    @total = @bookings.count
-    @bookings = @bookings.page(params[:page]).per(15)
-    preload_associated_invoices(@bookings)
+    total = @bookings.async_count
+    @bookings = @bookings.page(params[:page]).per(15).load_async
+    @total = total.value
+    @bookings.instance_variable_set(:@total_count, @total) # same scope: saves the pager's COUNT
+    # The invoice link checks associated_invoice for every booking, including
+    # those that already have a BookingInvoice, so preload it for all of them.
+    Booking.preload_associated_invoices(@bookings)
   end
 
   def dashboard
@@ -179,22 +183,26 @@ class Admin::MobileUiController < ActionController::Base
 
   # ── Vendors ───────────────────────────────────────────────────────────────
   def vendors
-    @vendors = Vendor.includes(:vendor_purchases, :stock_batches).order(created_at: :desc)
+    # Balances come from per-vendor aggregates, not from loading every purchase
+    # and stock batch of every vendor.
+    @vendors = Vendor.with_purchase_totals.order(created_at: :desc)
     @vendors = @vendors.where('name ILIKE ?', "%#{params[:search]}%") if params[:search].present?
     @vendors = @vendors.where(status: params[:status]) if params[:status].present?
 
-    @total_vendors, @active_vendors = Vendor.pick(
-      Arel.sql("COUNT(*)"), Arel.sql("COUNT(*) FILTER (WHERE status = true)")
+    purchase_sums = VendorPurchase.async_pick(
+      Arel.sql("COALESCE(SUM(total_amount), 0)"), Arel.sql("COALESCE(SUM(paid_amount), 0)")
+    )
+    @total_vendors, @active_vendors, opening_total = Vendor.pick(
+      Arel.sql("COUNT(*)"), Arel.sql("COUNT(*) FILTER (WHERE status = true)"), Arel.sql("COALESCE(SUM(opening_balance), 0)")
     )
     # Same figure as summing every Vendor#outstanding_balance, computed as
     # DB-side aggregates instead of instantiating and querying purchases for
     # every vendor row in the table.
-    purchase_total, purchase_paid = VendorPurchase.pick(
-      Arel.sql("COALESCE(SUM(total_amount), 0)"), Arel.sql("COALESCE(SUM(paid_amount), 0)")
-    )
-    @total_outstanding = (Vendor.sum(:opening_balance) || 0) + purchase_total - purchase_paid
+    purchase_total, purchase_paid = purchase_sums.value
+    @total_outstanding = opening_total + purchase_total - purchase_paid
 
     @vendors = @vendors.page(params[:page]).per(15)
+    @vendors.load # the view's any? then reads the loaded page instead of an EXISTS query
   end
 
   def new_vendor
@@ -317,28 +325,6 @@ class Admin::MobileUiController < ActionController::Base
   end
 
   private
-
-  # Batch-preload associated_invoice for bookings with no BookingInvoice,
-  # replacing up to N individual LIKE queries (one per booking) with a single query.
-  def preload_associated_invoices(bookings)
-    bookings_without_bi = bookings.select { |b| b.booking_invoices.empty? }
-    return if bookings_without_bi.empty?
-
-    numbers = bookings_without_bi.map(&:booking_number)
-    like_clauses = numbers.map { "invoice_items.description LIKE ?" }.join(" OR ")
-    matched = InvoiceItem.joins(:invoice)
-                         .eager_load(:invoice)
-                         .where(like_clauses, *numbers.map { |n| "%#{n}%" })
-
-    inv_by_number = {}
-    matched.each do |item|
-      numbers.each { |bn| inv_by_number[bn] ||= item.invoice if item.description.include?(bn) }
-    end
-
-    bookings_without_bi.each do |b|
-      b.instance_variable_set(:@associated_invoice, inv_by_number[b.booking_number])
-    end
-  end
 
   def normalize_mobile_for_lookup(mobile)
     Customer.new.send(:normalize_indian_mobile, mobile.to_s)

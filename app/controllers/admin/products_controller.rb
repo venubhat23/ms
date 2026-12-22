@@ -259,33 +259,39 @@ class Admin::ProductsController < Admin::ApplicationController
   # confirmation prompt. Mirrors purge_and_destroy_product! below.
   def dependencies
     p = @product
-    variant_ids = p.product_variants.pluck(:id)
-    batch_ids = StockBatch.where(product_id: p.id).or(StockBatch.where(product_variant_id: variant_ids)).pluck(:id)
+    variant_ids = p.product_variants.map(&:id)
+    batches = StockBatch.where(product_id: p.id).or(StockBatch.where(product_variant_id: variant_ids))
 
-    deleted = [
-      ['Product variants',        variant_ids.size],
-      ['Stock batches',           batch_ids.size],
-      ['Stock movements',         StockMovement.where(product_id: p.id).count],
-      ['Store stock records',     StoreInventory.where(product_id: p.id).or(StoreInventory.where(product_variant_id: variant_ids)).count],
-      ['Vendor purchase lines',   VendorPurchaseItem.where(product_id: p.id).or(VendorPurchaseItem.where(product_variant_id: variant_ids)).count],
-      ['Sale items',              SaleItem.where(product_id: p.id).or(SaleItem.where(stock_batch_id: batch_ids)).count],
-      ['Milk delivery tasks',     MilkDeliveryTask.where(product_id: p.id).count],
-      ['Milk subscriptions',      MilkSubscription.where(product_id: p.id).count],
-      ['Booking schedules',       BookingSchedule.where(product_id: p.id).count],
-      ['Subscription templates',  SubscriptionTemplate.where(product_id: p.id).count],
-      ['Customer formats',        CustomerFormat.where(product_id: p.id).count],
-      ['Stock transfers',         StockTransfer.where(product_id: p.id).count],
-      ['Wishlist entries',        Wishlist.where(product_id: p.id).count],
-      ['Delivery rules',          p.delivery_rules.count],
-      ['Reviews',                 p.product_reviews.count],
-      ['Ratings',                 p.product_ratings.count]
-    ]
+    deleted = {
+      'Stock batches'           => batches,
+      'Stock movements'         => StockMovement.where(product_id: p.id),
+      'Store stock records'     => StoreInventory.where(product_id: p.id).or(StoreInventory.where(product_variant_id: variant_ids)),
+      'Vendor purchase lines'   => VendorPurchaseItem.where(product_id: p.id).or(VendorPurchaseItem.where(product_variant_id: variant_ids)),
+      'Sale items'              => SaleItem.where(product_id: p.id).or(SaleItem.where(stock_batch_id: batches.select(:id))),
+      'Milk delivery tasks'     => MilkDeliveryTask.where(product_id: p.id),
+      'Milk subscriptions'      => MilkSubscription.where(product_id: p.id),
+      'Booking schedules'       => BookingSchedule.where(product_id: p.id),
+      'Subscription templates'  => SubscriptionTemplate.where(product_id: p.id),
+      'Customer formats'        => CustomerFormat.where(product_id: p.id),
+      'Stock transfers'         => StockTransfer.where(product_id: p.id),
+      'Wishlist entries'        => Wishlist.where(product_id: p.id),
+      'Delivery rules'          => p.delivery_rules,
+      'Reviews'                 => p.product_reviews,
+      'Ratings'                 => p.product_ratings
+    }
     # History that is kept, only unlinked from the product
-    kept = [
-      ['Booking lines',  p.booking_items.count],
-      ['Order lines',    p.order_items.count],
-      ['Invoice lines',  InvoiceItem.where(product_id: p.id).count]
-    ]
+    kept = {
+      'Booking lines'  => p.booking_items,
+      'Order lines'    => p.order_items,
+      'Invoice lines'  => InvoiceItem.where(product_id: p.id)
+    }
+
+    # Every count as a scalar subquery of one SELECT: one DB round trip, not 19.
+    scopes = deleted.merge(kept)
+    subqueries = scopes.values.map { |scope| "(#{scope.reorder(nil).select(Arel.sql('COUNT(*)')).to_sql})" }
+    counts = scopes.keys.zip(ActiveRecord::Base.connection.select_rows("SELECT #{subqueries.join(', ')}").first.map(&:to_i)).to_h
+    deleted = [['Product variants', variant_ids.size]] + deleted.keys.map { |label| [label, counts[label]] }
+    kept = kept.keys.map { |label| [label, counts[label]] }
     to_groups = ->(rows) { rows.select { |_, c| c.positive? }.map { |label, count| { label: label, count: count } } }
 
     render json: { product_name: p.name, deleted: to_groups.(deleted), kept: to_groups.(kept) }
@@ -329,7 +335,7 @@ class Admin::ProductsController < Admin::ApplicationController
 
   def detail
     # Comprehensive product detail page with all e-commerce features
-    @related_products = Product.where(category: @product.category).where.not(id: @product.id).limit(4)
+    @related_products = Product.where(category_id: @product.category_id).where.not(id: @product.id).limit(4).load_async
 
     # Real reviews from database. Loading the association once (instead of
     # a separate .recent.limit(10) query) lets average_rating/total_reviews/
@@ -352,6 +358,7 @@ class Admin::ProductsController < Admin::ApplicationController
       .select(:id, :name, :price, :today_price, :yesterday_price, :price_change_percentage, :last_price_update, :price_history)
       .limit(10)
       .order(:name)
+      .load_async
 
     # Market overview statistics
     @market_stats = calculate_market_stats
@@ -861,6 +868,11 @@ class Admin::ProductsController < Admin::ApplicationController
   def calculate_market_stats
     products_with_prices = Product.active.where.not(today_price: nil, yesterday_price: nil)
 
+    # Gainer/loser need their own ORDER BY queries, so they run in the
+    # background while the aggregate below does.
+    gainer = products_with_prices.order(price_change_percentage: :desc).limit(1).load_async
+    loser = products_with_prices.order(price_change_percentage: :asc).limit(1).load_async
+
     # total/increases/decreases/stable/avg used to be 5 separate round trips
     # (plus a 6th .empty? check) — one conditional-aggregation query instead,
     # same pattern used for admin/coupons#index stats.
@@ -877,10 +889,8 @@ class Admin::ProductsController < Admin::ApplicationController
 
     avg_change = row.avg_change ? row.avg_change.to_f.round(2) : 0
 
-    # Gainer/loser still need their own ORDER BY queries — not foldable into
-    # the aggregate above without a window-function rewrite.
-    biggest_gainer = products_with_prices.order(price_change_percentage: :desc).first
-    biggest_loser = products_with_prices.order(price_change_percentage: :asc).first
+    biggest_gainer = gainer.first
+    biggest_loser = loser.first
 
     {
       total_products: total_products,

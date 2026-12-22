@@ -81,7 +81,8 @@ class CustomerBookingReport
 
   # Bookings for display, newest first, with everything the rows need.
   def bookings
-    bookings_scope.includes(:customer, :store, :delivery_person, booking_items: [:product, :product_variant])
+    bookings_scope.eager_load(:customer, :store, :delivery_person) # single-row links: JOINed, not a query each
+                  .preload(booking_items: [:product, :product_variant])
                   .order(Arel.sql(order_sql))
   end
 
@@ -95,16 +96,25 @@ class CustomerBookingReport
   def totals
     @totals ||= begin
       ids = bookings_scope.reorder(nil).select(:id)
-      base = Booking.where(id: ids)
-      qty, lines = BookingItem.where(booking_id: ids).pick(Arel.sql('COALESCE(SUM(quantity),0)'), Arel.sql('COUNT(*)'))
+      item_totals = BookingItem.where(booking_id: ids).async_pick(Arel.sql('COALESCE(SUM(quantity),0)'), Arel.sql('COUNT(*)'))
+      in_list = ->(statuses) { statuses.map { |st| Booking.connection.quote(st) }.join(', ') }
+      # One pass over the bookings instead of a query per figure.
+      count, amount, customers, delivered, pending = Booking.where(id: ids).pick(
+        Arel.sql('COUNT(*)'),
+        Arel.sql('COALESCE(SUM(bookings.total_amount), 0)'),
+        Arel.sql('COUNT(DISTINCT COALESCE(customer_id::text, customer_phone, customer_name))'),
+        Arel.sql("COUNT(*) FILTER (WHERE bookings.status IN (#{in_list.(DONE_STATUSES)}))"),
+        Arel.sql("COUNT(*) FILTER (WHERE bookings.status NOT IN (#{in_list.(CLOSED_STATUSES)}))")
+      )
+      qty, lines = item_totals.value
       {
-        bookings: base.count,
-        amount: base.sum(:total_amount).to_f.round(2),
+        bookings: count,
+        amount: amount.to_f.round(2),
         qty: qty.to_f,
         lines: lines.to_i,
-        customers: base.distinct.count(Arel.sql("COALESCE(customer_id::text, customer_phone, customer_name)")),
-        delivered: base.where(status: DONE_STATUSES).count,
-        pending: base.where.not(status: CLOSED_STATUSES).count
+        customers: customers,
+        delivered: delivered,
+        pending: pending
       }
     end
   end

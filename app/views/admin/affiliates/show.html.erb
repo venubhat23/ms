@@ -342,7 +342,7 @@
           </div>
         </div>
 
-        <% if @affiliate.referrals.any? %>
+        <% if @affiliate.total_referrals.positive? %>
           <hr>
           <h6 class="mb-3">Recent Referrals</h6>
           <div class="table-responsive">
@@ -421,7 +421,7 @@
           </div>
           <div class="col-md-4">
             <div class="border rounded p-3">
-              <h4 class="text-info mb-1"><%= @withdrawal_requests.count %></h4>
+              <h4 class="text-info mb-1"><%= @withdrawal_requests.size %></h4>
               <small class="text-muted">Withdrawal Requests</small>
             </div>
           </div>

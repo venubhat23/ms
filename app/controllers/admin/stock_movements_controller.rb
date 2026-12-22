@@ -3,7 +3,8 @@ class Admin::StockMovementsController < Admin::ApplicationController
   before_action :set_stock_movement, only: [:show]
 
   def index
-    @stock_movements = StockMovement.includes(product: [image_attachment: :blob, additional_images_attachments: :blob])
+    @stock_movements = StockMovement.eager_load(product: { image_attachment: :blob }) # one JOIN query
+                                    .preload(product: { additional_images_attachments: :blob })
 
     # Apply filters
     if params[:product_id].present?
@@ -30,13 +31,19 @@ class Admin::StockMovementsController < Admin::ApplicationController
     end
 
     # Order by most recent
-    @stock_movements = @stock_movements.recent.page(params[:page]).per(50)
-    StockMovement.preload_references(@stock_movements)
+    total_count = @stock_movements.except(:eager_load, :preload).async_count
+    @stock_movements = @stock_movements.recent.page(params[:page]).per(50).load_async
 
-    # For filter options
-    @products = Product.joins(:stock_movements).distinct.order(:name)
-    @reference_types = StockMovement.distinct.pluck(:reference_type).compact.sort
-    @movement_types = StockMovement.distinct.pluck(:movement_type).compact.sort
+    # For filter options (sent alongside the page query, not after it)
+    @products = Product.where(id: StockMovement.select(:product_id)).order(:name).load_async
+    reference_types = StockMovement.distinct.async_pluck(:reference_type)
+    movement_types = StockMovement.distinct.async_pluck(:movement_type)
+
+    StockMovement.preload_references(@stock_movements)
+    # Seed Kaminari's memo so the footer does not COUNT again.
+    @stock_movements.instance_variable_set(:@total_count, total_count.value)
+    @reference_types = reference_types.value.compact.sort
+    @movement_types = movement_types.value.compact.sort
   end
 
   def show

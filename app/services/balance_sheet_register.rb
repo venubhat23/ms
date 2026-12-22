@@ -48,10 +48,19 @@ class BalanceSheetRegister
   # Type / mode filters narrow the whole ledger (so the opening balance is for
   # that slice too); the date filter splits it into "before" and "in range".
   def all_rows
-    @all_rows ||= (sales_rows + purchase_rows + journal_rows)
-                  .select { |r| type.nil? || r.type == type }
+    @all_rows ||= source_rows
                   .select { |r| payment_mode.nil? || r.payment_mode == payment_mode }
                   .sort_by { |r| [r.date, r.sort_time, r.type, r.reference.to_s] }
+  end
+
+  # Only the documents the type filter keeps, read in parallel on background
+  # connections (each with its linked documents in the same query).
+  def source_rows
+    wanted = ->(t) { type.nil? || type == t }
+    sales     = SalesReceipt.eager_load(:booking).load_async if wanted.('sales_receipt')
+    purchases = PurchaseReceipt.eager_load(vendor_purchase: :vendor_invoice).load_async if wanted.('purchase_receipt')
+    journals  = ManualJournal.published.load_async if wanted.('manual_journal')
+    (sales ? sales_rows(sales) : []) + (purchases ? purchase_rows(purchases) : []) + (journals ? journal_rows(journals) : [])
   end
 
   def before_range(list) = from ? list.select { |r| r.date < from } : []
@@ -60,8 +69,7 @@ class BalanceSheetRegister
     list.select { |r| (from.nil? || r.date >= from) && (to.nil? || r.date <= to) }
   end
 
-  def sales_rows
-    receipts = SalesReceipt.includes(:booking).to_a
+  def sales_rows(receipts)
     invoice_numbers = receipts.map { |sr| sr.invoice_number.presence || sr.booking&.invoice_number.presence }.compact.uniq
     invoices = Invoice.where(invoice_number: invoice_numbers).index_by(&:invoice_number)
     receipts.map do |sr|
@@ -73,8 +81,8 @@ class BalanceSheetRegister
     end
   end
 
-  def purchase_rows
-    PurchaseReceipt.includes(vendor_purchase: :vendor_invoice).map do |pr|
+  def purchase_rows(receipts)
+    receipts.map do |pr|
       Row.new(date: pr.receipt_date, type: 'purchase_receipt', reference: pr.receipt_number,
               description: ["Vendor Payment", pr.purchase_number.presence && "Purchase #{pr.purchase_number}"].compact.join(' · '),
               party: pr.vendor_name, payment_mode: pr.payment_mode, deposit: 0.0, withdrawal: pr.amount.to_f,
@@ -83,8 +91,8 @@ class BalanceSheetRegister
     end
   end
 
-  def journal_rows
-    ManualJournal.published.map do |j|
+  def journal_rows(journals)
+    journals.map do |j|
       Row.new(date: j.journal_date, type: 'manual_journal', reference: j.journal_number,
               description: j.notes.to_s.truncate(80).presence || 'Manual Journal',
               party: j.reference_number, payment_mode: j.payment_mode, deposit: 0.0, withdrawal: j.total_amount.to_f,

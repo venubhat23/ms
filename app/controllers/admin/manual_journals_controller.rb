@@ -18,20 +18,27 @@ class Admin::ManualJournalsController < Admin::ApplicationController
                           q: q, n: params[:search].strip.delete('#'))
     end
 
-    @count        = scope.count
-    @total_amount = scope.sum(:total_amount).to_f
-    @draft_count  = ManualJournal.drafts.count
+    # Totals run on a scope without the includes: SUM on a relation that includes
+    # a has_many joins the line rows and would count each journal once per line.
+    # All queries go out together on background connections.
+    totals = scope.except(:includes).async_pick(Arel.sql('COUNT(*)'), Arel.sql('COALESCE(SUM(manual_journals.total_amount), 0)'))
+    draft_count = ManualJournal.drafts.async_count
     month         = Date.current.beginning_of_month..Date.current.end_of_month
-    @month_expense = ManualJournalLine.joins(:manual_journal, :ledger_account).merge(ManualJournal.published)
-                                      .where(manual_journals: { journal_date: month })
-                                      .where(ledger_accounts: { account_type: %w[expense cost_of_goods_sold other_expense] })
-                                      .sum('manual_journal_lines.debit - manual_journal_lines.credit').to_f
-    @accounts = LedgerAccount.ordered
+    month_expense = ManualJournalLine.joins(:manual_journal, :ledger_account).merge(ManualJournal.published)
+                                     .where(manual_journals: { journal_date: month })
+                                     .where(ledger_accounts: { account_type: %w[expense cost_of_goods_sold other_expense] })
+                                     .async_sum('manual_journal_lines.debit - manual_journal_lines.credit')
+    @accounts = LedgerAccount.ordered.load_async
 
     @per_page = 25
     @page = [params[:page].to_i, 1].max
-    @total_pages = [(@count.to_f / @per_page).ceil, 1].max
-    @journals = scope.recent.offset((@page - 1) * @per_page).limit(@per_page)
+    @journals = scope.recent.offset((@page - 1) * @per_page).limit(@per_page).load_async
+
+    @count, @total_amount = totals.value
+    @total_amount  = @total_amount.to_f
+    @draft_count   = draft_count.value
+    @month_expense = month_expense.value.to_f
+    @total_pages   = [(@count.to_f / @per_page).ceil, 1].max
   end
 
   def show; end
@@ -96,12 +103,14 @@ class Admin::ManualJournalsController < Admin::ApplicationController
   end
 
   def load_form_data
-    @account_options = LedgerAccount.grouped_options
-    @stores = Store.order(:name)
+    # Independent lookups, sent together on background connections.
+    @stores = Store.order(:name).load_async
+    vendor_names = Vendor.order(:name).limit(500).async_pluck(:name)
     customer_names = Customer.limit(1000).order(:first_name)
-                             .pluck(Arel.sql("TRIM(CONCAT_WS(' ', first_name, last_name))"))
-    staff_names = defined?(StaffMember) ? StaffMember.order(:name).limit(300).pluck(:name) : []
-    @contacts = (Vendor.order(:name).limit(500).pluck(:name) + customer_names + staff_names)
+                             .async_pluck(Arel.sql("TRIM(CONCAT_WS(' ', first_name, last_name))"))
+    staff_names = StaffMember.order(:name).limit(300).async_pluck(:name) if defined?(StaffMember)
+    @account_options = LedgerAccount.grouped_options
+    @contacts = (vendor_names.value + customer_names.value + (staff_names ? staff_names.value : []))
                 .compact.map(&:strip).reject(&:empty?).uniq
   end
 

@@ -1,0 +1,8 @@
+<% if code.present? %>
+  <div style="width: 64px; height: 64px;" role="img" aria-label="QR code <%= code %>">
+    <%= RQRCode::QRCode.new(code).as_svg(viewbox: true, use_path: true, module_size: 4).html_safe %>
+  </div>
+  <small class="d-block text-break mt-1" style="max-width: 140px;"><%= code %></small>
+<% else %>
+  <span class="text-muted small">Not mapped</span>
+<% end %>

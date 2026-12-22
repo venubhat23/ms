@@ -33,10 +33,12 @@ class Admin::AffiliatesController < Admin::ApplicationController
   end
 
   def show
+    # Independent lookups run in the background while the wallet loads.
+    referred_count = @affiliate.referred_customers.async_count
+    @withdrawal_requests = @affiliate.affiliate_withdrawal_requests.recent.limit(10).load_async
     @wallet = @affiliate.affiliate_wallet
     @referred_customers = @affiliate.referred_customers.order(created_at: :desc).limit(10)
-    @referred_customers_count = @affiliate.referred_customers.count
-    @withdrawal_requests = @affiliate.affiliate_withdrawal_requests.recent.limit(10)
+    @referred_customers_count = referred_count.value
   end
 
   def new

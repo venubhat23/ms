@@ -643,7 +643,7 @@ class Admin::CustomersController < Admin::ApplicationController
     deleted_items = []
 
     # 1. Delete milk delivery tasks (child of milk_subscriptions)
-    if ActiveRecord::Base.connection.table_exists?('milk_delivery_tasks')
+    if ActiveRecord::Base.connection.schema_cache.data_source_exists?('milk_delivery_tasks')
       tasks_count = ActiveRecord::Base.connection.execute("SELECT COUNT(*) FROM milk_delivery_tasks WHERE customer_id = #{customer.id}").first['count'].to_i
       if tasks_count > 0
         ActiveRecord::Base.connection.execute("DELETE FROM milk_delivery_tasks WHERE customer_id = #{customer.id}")
@@ -652,7 +652,7 @@ class Admin::CustomersController < Admin::ApplicationController
     end
 
     # 2. Delete booking schedules (referenced by bookings and has customer_id)
-    if ActiveRecord::Base.connection.table_exists?('booking_schedules')
+    if ActiveRecord::Base.connection.schema_cache.data_source_exists?('booking_schedules')
       schedules_count = ActiveRecord::Base.connection.execute("SELECT COUNT(*) FROM booking_schedules WHERE customer_id = #{customer.id}").first['count'].to_i
       if schedules_count > 0
         ActiveRecord::Base.connection.execute("DELETE FROM booking_schedules WHERE customer_id = #{customer.id}")
@@ -661,7 +661,7 @@ class Admin::CustomersController < Admin::ApplicationController
     end
 
     # 3. Delete booking invoices
-    if ActiveRecord::Base.connection.table_exists?('booking_invoices')
+    if ActiveRecord::Base.connection.schema_cache.data_source_exists?('booking_invoices')
       booking_invoices_count = ActiveRecord::Base.connection.execute("SELECT COUNT(*) FROM booking_invoices WHERE customer_id = #{customer.id}").first['count'].to_i
       if booking_invoices_count > 0
         ActiveRecord::Base.connection.execute("DELETE FROM booking_invoices WHERE customer_id = #{customer.id}")
@@ -670,7 +670,7 @@ class Admin::CustomersController < Admin::ApplicationController
     end
 
     # 4. Delete bookings
-    if ActiveRecord::Base.connection.table_exists?('bookings')
+    if ActiveRecord::Base.connection.schema_cache.data_source_exists?('bookings')
       bookings_count = ActiveRecord::Base.connection.execute("SELECT COUNT(*) FROM bookings WHERE customer_id = #{customer.id}").first['count'].to_i
       if bookings_count > 0
         ActiveRecord::Base.connection.execute("DELETE FROM bookings WHERE customer_id = #{customer.id}")
@@ -679,7 +679,7 @@ class Admin::CustomersController < Admin::ApplicationController
     end
 
     # 5. Delete orders
-    if ActiveRecord::Base.connection.table_exists?('orders')
+    if ActiveRecord::Base.connection.schema_cache.data_source_exists?('orders')
       orders_count = ActiveRecord::Base.connection.execute("SELECT COUNT(*) FROM orders WHERE customer_id = #{customer.id}").first['count'].to_i
       if orders_count > 0
         ActiveRecord::Base.connection.execute("DELETE FROM orders WHERE customer_id = #{customer.id}")
@@ -688,7 +688,7 @@ class Admin::CustomersController < Admin::ApplicationController
     end
 
     # 6. Delete subscription templates
-    if ActiveRecord::Base.connection.table_exists?('subscription_templates')
+    if ActiveRecord::Base.connection.schema_cache.data_source_exists?('subscription_templates')
       templates_count = ActiveRecord::Base.connection.execute("SELECT COUNT(*) FROM subscription_templates WHERE customer_id = #{customer.id}").first['count'].to_i
       if templates_count > 0
         ActiveRecord::Base.connection.execute("DELETE FROM subscription_templates WHERE customer_id = #{customer.id}")
@@ -697,7 +697,7 @@ class Admin::CustomersController < Admin::ApplicationController
     end
 
     # 7. Delete customer formats
-    if ActiveRecord::Base.connection.table_exists?('customer_formats')
+    if ActiveRecord::Base.connection.schema_cache.data_source_exists?('customer_formats')
       formats_count = ActiveRecord::Base.connection.execute("SELECT COUNT(*) FROM customer_formats WHERE customer_id = #{customer.id}").first['count'].to_i
       if formats_count > 0
         ActiveRecord::Base.connection.execute("DELETE FROM customer_formats WHERE customer_id = #{customer.id}")
@@ -706,7 +706,7 @@ class Admin::CustomersController < Admin::ApplicationController
     end
 
     # 8. Delete milk subscriptions
-    if ActiveRecord::Base.connection.table_exists?('milk_subscriptions')
+    if ActiveRecord::Base.connection.schema_cache.data_source_exists?('milk_subscriptions')
       subscriptions_count = ActiveRecord::Base.connection.execute("SELECT COUNT(*) FROM milk_subscriptions WHERE customer_id = #{customer.id}").first['count'].to_i
       if subscriptions_count > 0
         ActiveRecord::Base.connection.execute("DELETE FROM milk_subscriptions WHERE customer_id = #{customer.id}")
@@ -715,7 +715,7 @@ class Admin::CustomersController < Admin::ApplicationController
     end
 
     # 9. Delete product reviews
-    if ActiveRecord::Base.connection.table_exists?('product_reviews')
+    if ActiveRecord::Base.connection.schema_cache.data_source_exists?('product_reviews')
       reviews_count = ActiveRecord::Base.connection.execute("SELECT COUNT(*) FROM product_reviews WHERE customer_id = #{customer.id}").first['count'].to_i
       if reviews_count > 0
         ActiveRecord::Base.connection.execute("DELETE FROM product_reviews WHERE customer_id = #{customer.id}")
@@ -724,7 +724,7 @@ class Admin::CustomersController < Admin::ApplicationController
     end
 
     # 10. Delete invoices
-    if ActiveRecord::Base.connection.table_exists?('invoices')
+    if ActiveRecord::Base.connection.schema_cache.data_source_exists?('invoices')
       invoices_count = ActiveRecord::Base.connection.execute("SELECT COUNT(*) FROM invoices WHERE customer_id = #{customer.id}").first['count'].to_i
       if invoices_count > 0
         ActiveRecord::Base.connection.execute("DELETE FROM invoices WHERE customer_id = #{customer.id}")
@@ -733,7 +733,7 @@ class Admin::CustomersController < Admin::ApplicationController
     end
 
     # 11. Delete customer addresses
-    if ActiveRecord::Base.connection.table_exists?('customer_addresses')
+    if ActiveRecord::Base.connection.schema_cache.data_source_exists?('customer_addresses')
       addresses_count = ActiveRecord::Base.connection.execute("SELECT COUNT(*) FROM customer_addresses WHERE customer_id = #{customer.id}").first['count'].to_i
       if addresses_count > 0
         ActiveRecord::Base.connection.execute("DELETE FROM customer_addresses WHERE customer_id = #{customer.id}")
@@ -742,7 +742,7 @@ class Admin::CustomersController < Admin::ApplicationController
     end
 
     # 12. Delete wishlists
-    if ActiveRecord::Base.connection.table_exists?('wishlists')
+    if ActiveRecord::Base.connection.schema_cache.data_source_exists?('wishlists')
       wishlists_count = ActiveRecord::Base.connection.execute("SELECT COUNT(*) FROM wishlists WHERE customer_id = #{customer.id}").first['count'].to_i
       if wishlists_count > 0
         ActiveRecord::Base.connection.execute("DELETE FROM wishlists WHERE customer_id = #{customer.id}")
@@ -751,7 +751,7 @@ class Admin::CustomersController < Admin::ApplicationController
     end
 
     # 15. Delete carts if exists
-    if ActiveRecord::Base.connection.table_exists?('carts')
+    if ActiveRecord::Base.connection.schema_cache.data_source_exists?('carts')
       carts_count = ActiveRecord::Base.connection.execute("SELECT COUNT(*) FROM carts WHERE customer_id = #{customer.id}").first['count'].to_i
       if carts_count > 0
         ActiveRecord::Base.connection.execute("DELETE FROM carts WHERE customer_id = #{customer.id}")
@@ -830,7 +830,7 @@ class Admin::CustomersController < Admin::ApplicationController
     Rails.cache.fetch("admin_customers/delivery_person_customer_ids/#{delivery_person_id}", expires_in: 2.minutes) do
       customer_ids = Set.new
 
-      if ActiveRecord::Base.connection.table_exists?('milk_subscriptions')
+      if ActiveRecord::Base.connection.schema_cache.data_source_exists?('milk_subscriptions')
         customer_ids.merge(
           ActiveRecord::Base.connection.execute(
             "SELECT DISTINCT customer_id FROM milk_subscriptions WHERE delivery_person_id = #{delivery_person_id}"
@@ -838,7 +838,7 @@ class Admin::CustomersController < Admin::ApplicationController
         )
       end
 
-      if ActiveRecord::Base.connection.table_exists?('subscription_templates')
+      if ActiveRecord::Base.connection.schema_cache.data_source_exists?('subscription_templates')
         customer_ids.merge(
           ActiveRecord::Base.connection.execute(
             "SELECT DISTINCT customer_id FROM subscription_templates WHERE delivery_person_id = #{delivery_person_id}"
@@ -846,7 +846,7 @@ class Admin::CustomersController < Admin::ApplicationController
         )
       end
 
-      if ActiveRecord::Base.connection.table_exists?('milk_delivery_tasks')
+      if ActiveRecord::Base.connection.schema_cache.data_source_exists?('milk_delivery_tasks')
         customer_ids.merge(
           ActiveRecord::Base.connection.execute(
             "SELECT DISTINCT customer_id FROM milk_delivery_tasks WHERE delivery_person_id = #{delivery_person_id}"
@@ -854,7 +854,7 @@ class Admin::CustomersController < Admin::ApplicationController
         )
       end
 
-      if ActiveRecord::Base.connection.table_exists?('bookings')
+      if ActiveRecord::Base.connection.schema_cache.data_source_exists?('bookings')
         customer_ids.merge(
           ActiveRecord::Base.connection.execute(
             "SELECT DISTINCT customer_id FROM bookings WHERE delivery_person_id = #{delivery_person_id}"

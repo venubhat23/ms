@@ -12,17 +12,25 @@ class Admin::CreditNotesController < Admin::ApplicationController
     scope = scope.where('credit_notes.credit_date >= ?', params[:from]) if params[:from].present?
     scope = scope.where('credit_notes.credit_date <= ?', params[:to]) if params[:to].present?
 
-    @total_count  = scope.count
-    @total_amount = scope.sum(:total_amount).to_f
-    @total_units  = CreditNoteItem.where(credit_note_id: scope.select(:id)).sum(:quantity).to_f
-    month_scope   = CreditNote.where(credit_date: Date.current.beginning_of_month..Date.current.end_of_month)
-    @month_amount = month_scope.sum(:total_amount).to_f
-    @month_count  = month_scope.count
+    # Totals run on a scope without the includes: SUM on a relation that includes
+    # a has_many joins the line rows and would count each note once per line.
+    # All queries go out together on background connections.
+    plain   = scope.except(:includes)
+    count_and_sum = [Arel.sql('COUNT(*)'), Arel.sql('COALESCE(SUM(credit_notes.total_amount), 0)')]
+    totals  = plain.async_pick(*count_and_sum)
+    units   = CreditNoteItem.where(credit_note_id: plain.select(:id)).async_sum(:quantity)
+    month   = CreditNote.where(credit_date: Date.current.all_month).async_pick(*count_and_sum)
 
     @per_page = 25
     @page = [params[:page].to_i, 1].max
-    @total_pages = [(@total_count.to_f / @per_page).ceil, 1].max
-    @credit_notes = scope.recent.offset((@page - 1) * @per_page).limit(@per_page)
+    @credit_notes = scope.recent.offset((@page - 1) * @per_page).limit(@per_page).load_async
+
+    @total_count, @total_amount = totals.value
+    @month_count, @month_amount = month.value
+    @total_amount = @total_amount.to_f
+    @month_amount = @month_amount.to_f
+    @total_units  = units.value.to_f
+    @total_pages  = [(@total_count.to_f / @per_page).ceil, 1].max
   end
 
   def show

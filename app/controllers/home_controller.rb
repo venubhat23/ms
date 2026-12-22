@@ -43,6 +43,22 @@ class HomeController < ApplicationController
     attr_accessor :cached_payload, :payload_expires_at, :payload_built_at, :payload_refreshing,
                   :cached_theme, :theme_expires_at
     attr_reader :payload_mutex, :theme_mutex
+
+    # Called from the server's keep-warm timer (config/initializers/
+    # warm_db_connections.rb) so a quiet storefront never falls past
+    # PAYLOAD_STALE_TTL and makes the next visitor wait for an inline rebuild.
+    def warm_payload
+      return if payload_refreshing || payload_expires_at.to_f > Process.clock_gettime(Process::CLOCK_MONOTONIC)
+
+      self.payload_refreshing = true
+      begin
+        started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+        payload = new.send(:build_home_payload)
+        payload_mutex.synchronize { new.send(:store_home_payload, payload, started) }
+      ensure
+        self.payload_refreshing = false
+      end
+    end
   end
 
   def index

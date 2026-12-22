@@ -423,8 +423,30 @@
 
     <!-- Product Variants -->
     <% if @product.has_multiple_quantities? && @product.product_variants.any? %>
-      <%= render 'admin/products/variants_summary', product: @product %>
+      <%= render 'admin/products/variants_summary', product: @product, barcode_popup: true %>
+    <% else %>
+      <div class="card border-0 shadow-sm mt-4">
+        <div class="card-header bg-transparent border-0 d-flex align-items-center justify-content-between">
+          <h5 class="mb-0"><i class="bi bi-qr-code me-2 text-primary"></i>QR Code</h5>
+          <button type="button" class="btn btn-sm btn-outline-secondary" data-barcode-url="<%= barcodes_admin_product_path(@product) %>" data-barcode-save-url="<%= update_barcode_admin_product_path(@product) %>">
+            <i class="bi bi-qr-code me-1"></i> QR / Barcode
+          </button>
+        </div>
+        <div class="card-body pt-0">
+          <%= render 'admin/products/qr_code', code: @product.barcode %>
+        </div>
+      </div>
     <% end %>
+    <%= render 'admin/products/barcode_modal' %>
+    <script>
+      // Refresh the QR column once the popup is closed after a change.
+      (function () {
+        const modal = document.getElementById('barcodeModal');
+        let saved = false;
+        modal.addEventListener('barcode:saved', () => { saved = true; });
+        modal.addEventListener('hidden.bs.modal', () => { if (saved) location.reload(); });
+      })();
+    </script>
 
     <!-- Delivery Rules -->
     <% if @delivery_rules.any? %>

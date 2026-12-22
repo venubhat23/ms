@@ -17,17 +17,23 @@ class Admin::PurchaseReceiptsController < Admin::ApplicationController
     when 'pending' then scope = scope.bank_pending
     end
 
-    @total_count  = scope.count
-    @total_amount = scope.sum(:amount).to_f
-    @mode_totals  = scope.group(:payment_mode).sum(:amount)
-    month_scope   = PurchaseReceipt.where(receipt_date: Date.current.all_month)
-    @month_amount = month_scope.sum(:amount).to_f
-    @month_count  = month_scope.count
+    # All queries go out together on background connections.
+    plain         = scope.except(:includes)
+    count_and_sum = [Arel.sql('COUNT(*)'), Arel.sql('COALESCE(SUM(purchase_receipts.amount), 0)')]
+    totals        = plain.async_pick(*count_and_sum)
+    mode_totals   = plain.group(:payment_mode).async_sum(:amount)
+    month         = PurchaseReceipt.where(receipt_date: Date.current.all_month).async_pick(*count_and_sum)
 
     @per_page = 25
     @page = [params[:page].to_i, 1].max
-    @total_pages = [(@total_count.to_f / @per_page).ceil, 1].max
-    @purchase_receipts = scope.recent.offset((@page - 1) * @per_page).limit(@per_page)
+    @purchase_receipts = scope.recent.offset((@page - 1) * @per_page).limit(@per_page).load_async
+
+    @total_count, @total_amount = totals.value
+    @month_count, @month_amount = month.value
+    @total_amount = @total_amount.to_f
+    @month_amount = @month_amount.to_f
+    @mode_totals  = mode_totals.value
+    @total_pages  = [(@total_count.to_f / @per_page).ceil, 1].max
   end
 
   def show; end

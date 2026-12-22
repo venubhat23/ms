@@ -54,8 +54,31 @@ if defined?(Rails::Server)
     Rails.logger.info("[warm_db_connections] warmed #{pools.sum(&:size)} connections across #{pools.size} pool(s) in #{elapsed_ms}ms")
   end
 
+  # First hit of a page after a deploy also compiles its template and fills
+  # the caches behind it (~0.3-0.6s on the home page). Request the public entry
+  # pages once, in-process, so no visitor pays for that. The user agent matches
+  # TracksPageViews::BOT_UA, so these never count as visits.
+  warm_public_pages = lambda do
+    %w[/ /customer/login /users/sign_in].each do |path|
+      env = Rack::MockRequest.env_for("https://localhost#{path}", "HTTP_USER_AGENT" => "warmup-monitor", "REMOTE_ADDR" => "127.0.0.1")
+      _status, _headers, body = Rails.application.call(env)
+      body.close if body.respond_to?(:close)
+    rescue => e
+      Rails.logger.warn("[warm_public_pages] #{path}: #{e.class}: #{e.message}")
+    end
+  end
+
+  keep_home_page_warm = lambda do
+    Rails.application.executor.wrap { HomeController.warm_payload }
+  rescue => e
+    Rails.logger.warn("[keep_home_page_warm] #{e.class}: #{e.message}")
+  end
+
   Rails.application.config.after_initialize do
-    Thread.new { warm_db_connection_pools.call }
+    Thread.new do
+      warm_db_connection_pools.call
+      warm_public_pages.call
+    end
 
     # Re-warm well inside whatever idle window drops a connection, so the
     # pool never gets the chance to go fully cold between requests on a
@@ -65,6 +88,7 @@ if defined?(Rails::Server)
     # re-warmed them.
     Concurrent::TimerTask.new(execution_interval: 90.seconds, timeout_interval: 30) do
       warm_db_connection_pools.call
+      keep_home_page_warm.call
     end.execute
   end
 end

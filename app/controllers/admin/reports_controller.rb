@@ -382,11 +382,11 @@ class Admin::ReportsController < Admin::ApplicationController
 
       @low_stock_products = Product.where('stock > 0 AND stock <= ?', 10)
                                    .order(:stock)
-                                   .limit(20) rescue []
+                                   .limit(20).load_async rescue []
 
       @out_of_stock_products = Product.where('stock <= ?', 0)
                                       .order(:updated_at)
-                                      .limit(20) rescue []
+                                      .limit(20).load_async rescue []
 
       @categories_stock = Category.joins(:products)
                                   .group('categories.name')
@@ -716,8 +716,8 @@ class Admin::ReportsController < Admin::ApplicationController
       end
     @sort = ProductSalesReport::SORTS.key?(params[:sort]) ? params[:sort] : 'qty'
     @search = params[:search].to_s.strip
-    @stores = Store.order(:name)
-    @categories = Category.order(:name)
+    @stores = Store.order(:name).load_async
+    @categories = Category.order(:name).load_async
     @store_id = params[:store_id].presence
     @category_id = params[:category_id].presence
 
@@ -767,14 +767,22 @@ class Admin::ReportsController < Admin::ApplicationController
     @report = CustomerBookingReport.new(**@filters)
     # Addresses come live from the customer record; never serve a cached page.
     response.headers['Cache-Control'] = 'no-store, no-cache, must-revalidate'
-    @stores = Store.order(:name)
-    @delivery_persons = DeliveryPerson.order(:first_name, :last_name)
+    @stores = Store.order(:name).load_async
+    @delivery_persons = DeliveryPerson.order(:first_name, :last_name).load_async
     @products = Product.order(:name).pluck(:name, :id)
     stamp = "#{@from_date.strftime('%Y%m%d')}_#{@to_date.strftime('%Y%m%d')}"
 
     if params[:download] == 'csv'
       return send_data customer_bookings_csv(@report, @view),
                        filename: "customer_bookings_#{@view}_#{stamp}.csv", type: 'text/csv', disposition: 'attachment'
+    end
+
+    # Start the page of rows in the background while the summary queries run.
+    if params[:print].blank?
+      case @view
+      when 'items' then @items = @report.items.page(params[:page]).per(100).load_async
+      when 'bookings' then @bookings = @report.bookings.page(params[:page]).per(50).load_async
+      end
     end
 
     @totals = @report.totals
@@ -791,10 +799,8 @@ class Admin::ReportsController < Admin::ApplicationController
     @status_counts = @report.status_counts
     @product_qty = @report.product_qty_rows.first(15)
     case @view
-    when 'items' then @items = @report.items.page(params[:page]).per(100)
     when 'customers' then @customer_rows = @report.customer_rows
     when 'products' then @all_product_qty = @report.product_qty_rows
-    else @bookings = @report.bookings.page(params[:page]).per(50)
     end
   end
 

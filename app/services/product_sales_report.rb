@@ -165,7 +165,7 @@ class ProductSalesReport
   # Credit-note returns in the period, by product.
   def returns_by_product
     @returns_by_product ||= begin
-      return {} unless ActiveRecord::Base.connection.data_source_exists?('credit_notes')
+      return {} unless ActiveRecord::Base.connection.schema_cache.data_source_exists?('credit_notes')
 
       scope = CreditNoteItem.joins(:credit_note).where(credit_notes: { credit_date: from_date..to_date })
       scope = scope.where(credit_notes: { store_id: store_id }) if store_id

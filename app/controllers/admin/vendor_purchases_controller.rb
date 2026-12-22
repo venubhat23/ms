@@ -14,15 +14,19 @@ class Admin::VendorPurchasesController < Admin::ApplicationController
     # Aggregate without the includes (pluck/pick would eager-load-JOIN every
     # included table, making columns ambiguous and fanning out the SUMs per
     # line item) and without the ORDER BY (invalid alongside aggregates).
-    @pending_count, @total_value, @outstanding_value = @vendor_purchases.except(:includes, :order).pick(
+    stats = @vendor_purchases.except(:includes, :order).async_pick(
+      Arel.sql("COUNT(*)"),
       Arel.sql("COUNT(*) FILTER (WHERE vendor_purchases.status = 'pending')"),
       Arel.sql("COALESCE(SUM(vendor_purchases.total_amount), 0)"),
       Arel.sql("COALESCE(SUM(vendor_purchases.total_amount - vendor_purchases.paid_amount), 0)")
     )
 
-    @vendor_purchases = @vendor_purchases.page(params[:page]).per(20)
+    @vendors = Vendor.active.order(:name).load_async
+    @vendor_purchases = @vendor_purchases.page(params[:page]).per(20).load_async
 
-    @vendors = Vendor.active.order(:name)
+    total_count, @pending_count, @total_value, @outstanding_value = stats.value
+    # Seed Kaminari's memo: the stats query already counted this same scope.
+    @vendor_purchases.instance_variable_set(:@total_count, total_count)
   end
 
   def show

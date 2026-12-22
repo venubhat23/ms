@@ -15,19 +15,28 @@ class Admin::DebitNotesController < Admin::ApplicationController
     scope = scope.where('debit_notes.debit_date >= ?', params[:from]) if params[:from].present?
     scope = scope.where('debit_notes.debit_date <= ?', params[:to]) if params[:to].present?
 
-    @total_count  = scope.count
-    @total_amount = scope.sum(:total_amount).to_f
-    @total_units  = DebitNoteItem.where(debit_note_id: scope.select(:id)).sum(:quantity).to_f
-    month_scope   = DebitNote.where(debit_date: Date.current.beginning_of_month..Date.current.end_of_month)
-    @month_amount = month_scope.sum(:total_amount).to_f
-    @month_count  = month_scope.count
-    @vendor_count = DebitNote.distinct.count(:vendor_id)
-    @vendors      = Vendor.where(id: DebitNote.select(:vendor_id)).order(:name)
+    # Totals run on a scope without the includes: SUM on a relation that includes
+    # a has_many joins the line rows and would count each note once per line.
+    # All queries go out together on background connections.
+    plain   = scope.except(:includes)
+    count_and_sum = [Arel.sql('COUNT(*)'), Arel.sql('COALESCE(SUM(debit_notes.total_amount), 0)')]
+    totals  = plain.async_pick(*count_and_sum)
+    units   = DebitNoteItem.where(debit_note_id: plain.select(:id)).async_sum(:quantity)
+    month   = DebitNote.where(debit_date: Date.current.all_month).async_pick(*count_and_sum)
+    vendor_count = DebitNote.distinct.async_count(:vendor_id)
+    @vendors = Vendor.where(id: DebitNote.select(:vendor_id)).order(:name).load_async
 
     @per_page = 25
     @page = [params[:page].to_i, 1].max
-    @total_pages = [(@total_count.to_f / @per_page).ceil, 1].max
-    @debit_notes = scope.recent.offset((@page - 1) * @per_page).limit(@per_page)
+    @debit_notes = scope.recent.offset((@page - 1) * @per_page).limit(@per_page).load_async
+
+    @total_count, @total_amount = totals.value
+    @month_count, @month_amount = month.value
+    @total_amount = @total_amount.to_f
+    @month_amount = @month_amount.to_f
+    @total_units  = units.value.to_f
+    @vendor_count = vendor_count.value
+    @total_pages  = [(@total_count.to_f / @per_page).ceil, 1].max
   end
 
   def show

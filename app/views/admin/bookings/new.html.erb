@@ -30,6 +30,12 @@
 <div class="card border-0 shadow-sm mb-3" id="searchSection">
   <div class="card-body py-2">
     <div class="row g-2 align-items-center">
+      <%# Kept on the left: the open cart covers the right side of this row %>
+      <div class="col-md-auto">
+        <button type="button" class="btn btn-success btn-sm" id="scanToggle" aria-expanded="false" aria-controls="scanPanel">
+          <i class="bi bi-upc-scan me-1"></i>Scan
+        </button>
+      </div>
       <div class="col-md-3">
         <input type="text" class="form-control form-control-sm" placeholder="Search products..." id="productSearch">
       </div>
@@ -51,6 +57,7 @@
         </div>
       </div>
     </div>
+    <%= render 'admin/bookings/scan_panel' %>
   </div>
 </div>
 

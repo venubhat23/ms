@@ -317,6 +317,7 @@
 </script>
 
 <%= render 'admin/products/delete_loading_overlay' %>
+<%= render 'admin/products/barcode_modal' %>
 
 
 <!-- Products Table -->
@@ -573,6 +574,12 @@
                             <i class="bi bi-image me-2"></i>
                             Change Image
                           <% end %>
+                        </li>
+                        <li>
+                          <button type="button" class="dropdown-item" data-barcode-url="<%= barcodes_admin_product_path(product) %>" data-barcode-save-url="<%= update_barcode_admin_product_path(product) %>">
+                            <i class="bi bi-qr-code me-2"></i>
+                            QR / Barcode
+                          </button>
                         </li>
                         <li><hr class="dropdown-divider"></li>
                         <li>

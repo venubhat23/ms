@@ -171,6 +171,7 @@ Rails.application.routes.draw do
         get :search_products
         get :search_customers
         post :quick_create_customer
+        get :scan_lookup
         get :realtime_data
         get :franchise_replenish_progress
         post :bulk_mark_paid
@@ -778,6 +779,8 @@ Rails.application.routes.draw do
         get :manage_images
         get :edit_variants
         patch :update_variants
+        get :barcodes
+        patch :update_barcode
         post :upload_main_image
         post :upload_additional_image
         delete :destroy_gallery_image

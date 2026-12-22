@@ -193,6 +193,26 @@ class Admin::BookingsController < Admin::ApplicationController
     end
   end
 
+  # GET /admin/bookings/scan_lookup?code=T00663 — item for a scanned label.
+  # A code mapped to a product that has several variants returns all of them,
+  # so the booking page can ask which pack it is.
+  def scan_lookup
+    code = ProductBarcodeService.normalize(params[:code])
+    product, variant = ProductBarcodeService.find(code)
+
+    if product.nil?
+      return render json: { message: "No product is mapped to #{code.presence || 'this code'}." }, status: :not_found
+    end
+    unless product.active?
+      return render json: { message: "#{product.name} is not active." }, status: :unprocessable_entity
+    end
+
+    variants = product.has_multiple_quantities? ? product.sorted_variants : []
+    variants = [variant] if variant && variants.include?(variant)
+    items = variants.any? ? variants.map { |v| scan_item(product, v) } : [scan_item(product)]
+    render json: { items: items }
+  end
+
   def new
     @booking = Booking.new
     @booking.booking_items.build
@@ -1040,6 +1060,25 @@ class Admin::BookingsController < Admin::ApplicationController
   end
 
   private
+
+  # Prices follow the product cards in bookings/new so that a scanned item and
+  # a clicked one cost the same.
+  def scan_item(product, variant = nil)
+    if variant
+      price, b2b_price = variant.effective_price, variant.effective_b2b_price
+      gst_rate, stock = variant.effective_gst_percentage, variant.available_stock
+    else
+      price, b2b_price = product.discount_price.presence || product.price, product.effective_b2b_price
+      gst_rate, stock = (product.gst_enabled ? product.gst_percentage : 0), product.total_batch_stock
+    end
+
+    {
+      product_id: product.id, variant_id: variant&.id,
+      name: product.name, label: variant&.label,
+      price: price.round, b2b_price: b2b_price.round,
+      gst_rate: gst_rate.to_f, stock: stock.to_f
+    }
+  end
 
   def filters_applied?
     %i[search status date_from date_to customer_id b2b booked_by affiliate_id category_id].any? do |key|

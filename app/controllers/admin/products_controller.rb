@@ -1,7 +1,7 @@
 class Admin::ProductsController < Admin::ApplicationController
   include LocationHelper
 
-  before_action :set_product, only: [:show, :edit, :update, :edit_variants, :update_variants, :destroy, :toggle_status, :detail, :dependencies,
+  before_action :set_product, only: [:show, :edit, :update, :edit_variants, :update_variants, :barcodes, :update_barcode, :destroy, :toggle_status, :detail, :dependencies,
                                       :manage_images, :upload_main_image, :upload_additional_image, :destroy_gallery_image]
   before_action :authenticate_user!
 
@@ -194,6 +194,25 @@ class Admin::ProductsController < Admin::ApplicationController
     ['Product was successfully updated.', (changes.join(', ').upcase_first + '.' if changes.any?)].compact.join(' ')
   end
   private :product_updated_notice
+
+  # GET /admin/products/:id/barcodes — codes shown in the QR / Barcode popup:
+  # one row per variant, or a single row for a product without variants.
+  def barcodes
+    variants = @product.has_multiple_quantities? ? @product.sorted_variants : []
+    rows = variants.any? ? variants.map { |v| barcode_row(v) } : [barcode_row]
+    render json: { name: @product.name, rows: rows }
+  end
+
+  # PATCH /admin/products/:id/update_barcode
+  # variant_id (optional), plus barcode=<number> or generate=1
+  def update_barcode
+    variant = @product.product_variants.find(params[:variant_id]) if params[:variant_id].present?
+    code = params[:generate].present? ? ProductBarcodeService.auto_code(@product, variant) : params[:barcode]
+    ProductBarcodeService.assign!(product: @product, variant: variant, code: code)
+    render json: { row: barcode_row(variant) }
+  rescue ProductBarcodeService::Error => e
+    render json: { message: e.message }, status: :unprocessable_entity
+  end
 
   # GET /admin/products/:id/edit_variants — variants only, separate from the
   # full product form.
@@ -773,6 +792,17 @@ class Admin::ProductsController < Admin::ApplicationController
       rule_attrs.delete(:location_data_cities)
       rule_attrs.delete(:location_data_pincodes)
     end
+  end
+
+  def barcode_row(variant = nil)
+    code = (variant || @product).barcode
+    {
+      variant_id: variant&.id,
+      label: variant ? variant.label : 'Single pack',
+      price: (variant ? variant.effective_price : (@product.discount_price.presence || @product.price)).to_f,
+      barcode: code,
+      qr_svg: (RQRCode::QRCode.new(code).as_svg(viewbox: true, use_path: true, module_size: 4) if code.present?)
+    }
   end
 
   def set_product

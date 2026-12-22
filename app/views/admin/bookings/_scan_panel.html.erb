@@ -1,0 +1,141 @@
+<%# Scan-to-cart for bookings/new. A USB / Bluetooth scanner acts as a keyboard:
+    it types the code and presses Enter. Uses cart, addToCart, maximizeCart and
+    currentView from the page script. %>
+<div id="scanPanel" class="border-top mt-2 pt-2" hidden>
+  <%# Narrow, on the left: the open cart covers the right side of the page. %>
+  <div class="row">
+    <div class="col-md-6">
+      <div class="input-group">
+        <span class="input-group-text"><i class="bi bi-upc-scan"></i></span>
+        <input type="text" class="form-control" id="scanInput" autocomplete="off" autocapitalize="off" spellcheck="false"
+               placeholder="Scan label or type code" aria-label="Barcode or QR code">
+      </div>
+      <div id="scanStatus" class="small text-muted mt-2" role="status" aria-live="polite">Ready to scan.</div>
+      <div id="scanChoices" class="d-flex flex-wrap gap-2 mt-2"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+(function () {
+  const toggle = document.getElementById('scanToggle');
+  const panel = document.getElementById('scanPanel');
+  const input = document.getElementById('scanInput');
+  const status = document.getElementById('scanStatus');
+  const choices = document.getElementById('scanChoices');
+  const lookupUrl = '<%= scan_lookup_admin_bookings_path %>';
+  let audio = null;
+  let queue = Promise.resolve();
+  let firstKeyAt = 0;
+  let idleTimer = null;
+
+  const scanning = () => !panel.hidden && currentView === 'products';
+
+  function beep(ok) {
+    if (!audio) return;
+    const tone = audio.createOscillator();
+    tone.frequency.value = ok ? 1100 : 250;
+    tone.connect(audio.destination);
+    tone.start();
+    tone.stop(audio.currentTime + (ok ? 0.08 : 0.35));
+  }
+
+  function report(message, ok) {
+    status.textContent = message;
+    status.className = 'fw-semibold ' + (ok ? 'text-success' : 'text-danger');
+    beep(ok);
+  }
+
+  function addScanned(item) {
+    const name = item.label ? `${item.name} (${item.label})` : item.name;
+    const key = item.variant_id ? `${item.product_id}_v${item.variant_id}` : String(item.product_id);
+    const newQty = (cart[key] ? cart[key].quantity : 0) + 1;
+    // addToCart enforces the same limit with a blocking alert, which the next
+    // scan would dismiss unread.
+    if (item.stock > 0 && newQty > item.stock) {
+      report(`${name}: only ${item.stock} in stock, not added.`, false);
+      return;
+    }
+
+    const basePrice = item.gst_rate > 0 ? item.price / (1 + item.gst_rate / 100) : item.price;
+    addToCart(item.product_id, name, item.price, item.stock, basePrice, item.gst_rate, item.variant_id, 1, item.b2b_price);
+    if (document.getElementById('floatingCart').style.display === 'none') maximizeCart();
+    report(`Added ${name}, ₹${item.price}. Quantity in cart: ${newQty}`, true);
+  }
+
+  function askVariant(items) {
+    status.textContent = `${items[0].name}: which pack?`;
+    status.className = 'fw-semibold text-primary';
+    beep(true);
+    items.forEach(item => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'btn btn-outline-primary btn-sm';
+      btn.textContent = `${item.label} - ₹${item.price}`;
+      btn.addEventListener('click', () => {
+        choices.replaceChildren();
+        addScanned(item);
+        input.focus();
+      });
+      choices.appendChild(btn);
+    });
+  }
+
+  async function lookup(code) {
+    choices.replaceChildren();
+    try {
+      const response = await fetch(`${lookupUrl}?code=${encodeURIComponent(code)}`, { headers: { Accept: 'application/json' }, credentials: 'same-origin' });
+      const data = await response.json();
+      if (!response.ok) return report(data.message || `Could not look up ${code}.`, false);
+      data.items.length === 1 ? addScanned(data.items[0]) : askVariant(data.items);
+    } catch (e) {
+      report(`Could not look up ${code}. Check the connection or sign in again.`, false);
+    }
+  }
+
+  // Codes are looked up one at a time, in the order they were scanned.
+  function submitCode() {
+    clearTimeout(idleTimer);
+    const code = input.value.trim();
+    input.value = '';
+    if (code) queue = queue.then(() => lookup(code));
+  }
+
+  toggle.addEventListener('click', () => {
+    panel.hidden = !panel.hidden;
+    toggle.setAttribute('aria-expanded', String(!panel.hidden));
+    toggle.classList.toggle('btn-success', panel.hidden);
+    toggle.classList.toggle('btn-danger', !panel.hidden);
+    toggle.innerHTML = panel.hidden ? '<i class="bi bi-upc-scan me-1"></i>Scan' : '<i class="bi bi-stop-circle me-1"></i>Stop scanning';
+    if (panel.hidden) return;
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!audio && AudioCtx) audio = new AudioCtx();
+    input.focus();
+  });
+
+  input.addEventListener('keydown', e => {
+    if (e.key === 'Enter' || (e.key === 'Tab' && input.value)) {
+      e.preventDefault();
+      submitCode();
+    }
+  });
+
+  // Some scanners are set up without a trailing Enter. Keys arriving faster
+  // than anyone can type, then a pause, mean a complete scan.
+  input.addEventListener('input', () => {
+    clearTimeout(idleTimer);
+    const now = performance.now();
+    if (input.value.length <= 1) { firstKeyAt = now; return; }
+    const perKey = (now - firstKeyAt) / (input.value.length - 1);
+    if (input.value.length >= 4 && perKey < 35) idleTimer = setTimeout(submitCode, 250);
+  });
+
+  // After a click elsewhere (cart +/-, a product card) the next scan still
+  // lands in the scan box, unless the admin is typing in another field.
+  document.addEventListener('keydown', e => {
+    if (!scanning() || e.ctrlKey || e.metaKey || e.altKey || e.key.length !== 1) return;
+    const active = document.activeElement;
+    if (active !== input && !active?.matches('input:not([readonly]), textarea, select, [contenteditable="true"]')) input.focus();
+  }, true);
+})();
+</script>

@@ -14,7 +14,7 @@ class Admin::ProductsController < Admin::ApplicationController
     id name sku status price discount_price discount_type discount_value
     discount_amount original_price is_discounted buying_price stock
     unit_type image_url r2_image_url category_id created_at
-    has_multiple_quantities
+    has_multiple_quantities barcode
   ].freeze
 
   # Sortable index columns (header click → ?sort=key&direction=asc|desc),

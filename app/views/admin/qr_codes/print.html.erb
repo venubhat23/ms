@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Product labels</title>
+  <style>
+    @page { size: A4; margin: 8mm; }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: Arial, sans-serif; color: #000; background: #eee; }
+    .bar { position: sticky; top: 0; display: flex; flex-wrap: wrap; gap: 16px; align-items: center; padding: 12px 16px; background: #fff; border-bottom: 1px solid #ccc; font-size: 14px; }
+    .bar select, .bar input[type=number] { font-size: 14px; padding: 6px; }
+    .bar input[type=number] { width: 70px; }
+    .bar button { font-size: 15px; padding: 8px 20px; border: 0; border-radius: 6px; background: #1a56db; color: #fff; cursor: pointer; }
+    .sheet { width: 194mm; margin: 16px auto; background: #fff; display: grid; grid-template-columns: repeat(var(--cols), 1fr); }
+    .label { border: 1px dashed #bbb; padding: 3mm 2mm; text-align: center; break-inside: avoid; overflow: hidden; }
+    .label svg { display: block; margin: 0 auto; max-width: 100%; }
+    .qr svg { width: var(--qr); height: var(--qr); }
+    .bars svg { height: calc(var(--qr) * .55); }
+    .name { font-weight: bold; font-size: var(--font); line-height: 1.2; margin-bottom: 1.5mm; overflow-wrap: anywhere; }
+    .info { font-size: var(--font); line-height: 1.3; overflow-wrap: anywhere; }
+    .small { --cols: 5; --qr: 20mm; --font: 8pt; }
+    .medium { --cols: 4; --qr: 28mm; --font: 9pt; }
+    .large { --cols: 3; --qr: 40mm; --font: 11pt; }
+    /* Bars need more width than a QR code to stay readable once printed. */
+    .wide.small { --cols: 4; }
+    .wide.medium { --cols: 3; }
+    .wide.large { --cols: 2; }
+    .no-price .price { display: none; }
+    .empty { padding: 40px; text-align: center; }
+    @media print {
+      body { background: #fff; }
+      .bar { display: none; }
+      .sheet { width: auto; margin: 0; }
+    }
+  </style>
+</head>
+<body>
+  <div class="bar">
+    <strong id="total"></strong>
+    <label>Code
+      <select id="kind"><option value="qr">QR code</option><option value="bars">Barcode</option></select>
+    </label>
+    <label>Size
+      <select id="size"><option value="small">Small</option><option value="medium" selected>Medium</option><option value="large">Large</option></select>
+    </label>
+    <label>Copies of each <input type="number" id="copies" min="1" max="100" value="1"></label>
+    <label><input type="checkbox" id="price" checked> Show price</label>
+    <button type="button" id="print">Print</button>
+  </div>
+
+  <% if @labels.any? %>
+    <div class="sheet medium" id="sheet"></div>
+  <% else %>
+    <p class="empty">No labels to print. Go back and choose products that have a code.</p>
+  <% end %>
+
+  <template id="labels">
+    <% @labels.each do |label| %>
+      <div class="label" data-code="<%= label.code %>">
+        <div class="name"><%= [label.product.name, label.pack].compact.join(' - ') %></div>
+        <div class="qr"><%= label_qr_svg(label.code) %></div>
+        <div class="info code"><%= label.code %></div>
+        <div class="info price">Price: <%= number_to_currency(label.price, unit: '₹') %></div>
+      </div>
+    <% end %>
+  </template>
+
+  <script src="/vendor/barcode/jsbarcode.min.js"></script>
+  <script>
+    (function () {
+      const $ = id => document.getElementById(id);
+      const sheet = $('sheet');
+      const source = [...$('labels').content.children];
+      if (!sheet) { $('print').disabled = true; return; }
+
+      // Code 128 holds plain ASCII only and gets too wide to scan when long;
+      // those labels keep their QR code.
+      function withBars(label) {
+        const code = label.dataset.code;
+        const el = label.cloneNode(true);
+        if (!window.JsBarcode || !/^[\x20-\x7e]{1,40}$/.test(code)) return el;
+        const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+        JsBarcode(svg, code, { format: 'CODE128', height: 60, width: 2, margin: 0, marginLeft: 20, marginRight: 20, displayValue: false });
+        svg.setAttribute('viewBox', `0 0 ${parseFloat(svg.getAttribute('width'))} ${parseFloat(svg.getAttribute('height'))}`);
+        svg.setAttribute('preserveAspectRatio', 'none');
+        svg.removeAttribute('height');
+        svg.style.width = '100%';
+        const holder = el.querySelector('.qr');
+        holder.className = 'bars';
+        holder.replaceChildren(svg);
+        return el;
+      }
+
+      function draw() {
+        const copies = Math.min(100, Math.max(1, parseInt($('copies').value, 10) || 1));
+        const labels = $('kind').value === 'bars' ? source.map(withBars) : source;
+        const out = document.createDocumentFragment();
+        labels.forEach(label => { for (let i = 0; i < copies; i++) out.appendChild(label.cloneNode(true)); });
+        sheet.replaceChildren(out);
+        sheet.className = `sheet ${$('size').value}${$('kind').value === 'bars' ? ' wide' : ''}${$('price').checked ? '' : ' no-price'}`;
+        const total = labels.length * copies;
+        $('total').textContent = `${total} label${total === 1 ? '' : 's'}`;
+      }
+
+      ['kind', 'size', 'copies', 'price'].forEach(id => $(id).addEventListener('input', draw));
+      $('print').addEventListener('click', () => window.print());
+      draw();
+    })();
+  </script>
+</body>
+</html>

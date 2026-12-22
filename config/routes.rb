@@ -804,6 +804,7 @@ Rails.application.routes.draw do
 
     # QR Codes
     get 'qr_codes', to: 'qr_codes#index', as: :qr_codes
+    get 'qr_codes/print', to: 'qr_codes#print', as: :print_qr_codes
     get 'qr_codes/lookup', to: 'qr_codes#lookup', as: :qr_codes_lookup
 
     # Coupons

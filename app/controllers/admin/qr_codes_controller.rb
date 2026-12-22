@@ -2,26 +2,24 @@ class Admin::QrCodesController < Admin::ApplicationController
   before_action :authenticate_user!
   before_action { require_sidebar_permission!('qr_codes') }
 
-  def index
-    # id/name/barcode/sku/category_id are all the view needs (qr_code_svg only
-    # reads barcode) — trims the row payload on an otherwise unpaginated,
-    # full-table query.
-    base_scope = Product.where.not(barcode: nil)
-                        .select(:id, :name, :barcode, :sku, :category_id)
-                        .includes(:category)
+  Label = Struct.new(:key, :product, :pack, :price, :code, :shared, keyword_init: true)
 
-    if params[:search].present?
-      @products = base_scope.where("name LIKE ? OR barcode LIKE ?", "%#{params[:search]}%", "%#{params[:search]}%")
-                            .order(:name)
-    else
-      # The common case (no search = "print all") is cached: this is a bulk
-      # reference listing, not live data, so a few minutes of staleness after
-      # a product/barcode is added is an acceptable trade for skipping the
-      # full-table round trip on every request.
-      @products = Rails.cache.fetch('admin_qr_codes/all_products', expires_in: 5.minutes) do
-        base_scope.order(:name).to_a
-      end
+  # GET /admin/qr_codes — every active product (one row per pack size) with its
+  # code, to pick the labels to print.
+  def index
+    @labels = labels_for(Product.active)
+    @categories = @labels.filter_map { |l| l.product.category }.uniq.sort_by { |c| c.name.to_s.downcase }
+  end
+
+  # GET /admin/qr_codes/print?items=p1,v3 — printable sheet, opened in a new
+  # tab. Without items it holds every label.
+  def print
+    @labels = labels_for(Product.active).select(&:code)
+    if params[:items].present?
+      keys = params[:items].to_s.split(',').to_set
+      @labels = @labels.select { |l| keys.include?(l.key) }
     end
+    render layout: false
   end
 
   def lookup
@@ -65,5 +63,26 @@ class Admin::QrCodesController < Admin::ApplicationController
     end
 
     render json: response
+  end
+
+  private
+
+  # Prices follow Admin::BookingsController#scan_item. A pack without its own
+  # code carries the product's code; scanning that one asks which pack it is.
+  def labels_for(scope)
+    scope.includes(:category, :product_variants).order(:name).flat_map do |product|
+      product_code = product.barcode.presence
+      variants = product.has_multiple_quantities? ? product.sorted_variants : []
+
+      if variants.any?
+        variants.map do |v|
+          Label.new(key: "v#{v.id}", product: product, pack: v.label, price: v.effective_price,
+                    code: v.barcode.presence || product_code, shared: v.barcode.blank? && product_code.present?)
+        end
+      else
+        [Label.new(key: "p#{product.id}", product: product, price: product.discount_price.presence || product.price,
+                   code: product_code)]
+      end
+    end
   end
 end

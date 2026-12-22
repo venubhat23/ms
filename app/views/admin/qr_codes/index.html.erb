@@ -1,75 +1,138 @@
 <div class="container-fluid py-3">
-  <div class="d-flex justify-content-between align-items-center mb-3">
+  <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
     <div>
-      <h4 class="fw-bold mb-0"><i class="bi bi-qr-code me-2"></i>Product QR Codes</h4>
-      <small class="text-muted">Print QR codes for all products</small>
+      <h4 class="fw-bold mb-0"><i class="bi bi-qr-code me-2"></i>QR Codes &amp; Labels</h4>
+      <small class="text-muted">Tick the products you want, print the labels and stick them on the packs.</small>
     </div>
-    <button class="btn btn-success" onclick="window.print()">
-      <i class="bi bi-printer me-1"></i> Print All
-    </button>
-  </div>
-
-  <%= form_with url: admin_qr_codes_path, method: :get, local: true, class: "mb-3" do |f| %>
-    <div class="input-group" style="max-width: 350px;">
-      <%= f.text_field :search, value: params[:search], class: "form-control", placeholder: "Search by name or barcode..." %>
-      <button class="btn btn-outline-secondary" type="submit"><i class="bi bi-search"></i></button>
-      <% if params[:search].present? %>
-        <%= link_to admin_qr_codes_path, class: "btn btn-outline-danger" do %><i class="bi bi-x"></i><% end %>
+    <div class="d-flex flex-wrap gap-2">
+      <button type="button" class="btn btn-primary" id="printSelected" disabled>
+        <i class="bi bi-printer me-1"></i>Print selected (<span id="selectedCount">0</span>)
+      </button>
+      <%= link_to admin_print_qr_codes_path, class: "btn btn-outline-primary", target: "_blank", rel: "noopener" do %>
+        <i class="bi bi-printer me-1"></i>Print all
       <% end %>
     </div>
-  <% end %>
+  </div>
 
-  <div class="table-responsive d-print-none">
-    <table class="table table-bordered table-hover align-middle">
-      <thead class="table-dark">
+  <div class="row g-2 mb-3">
+    <div class="col-md-4">
+      <input type="search" class="form-control" id="labelSearch" placeholder="Search by name, code or SKU" aria-label="Search labels" autocomplete="off">
+    </div>
+    <div class="col-md-3">
+      <select class="form-select" id="labelCategory" aria-label="Category">
+        <option value="">All categories</option>
+        <% @categories.each do |category| %>
+          <option value="<%= category.id %>"><%= category.name %></option>
+        <% end %>
+      </select>
+    </div>
+  </div>
+
+  <div class="table-responsive">
+    <table class="table table-hover align-middle">
+      <thead>
         <tr>
-          <th>Product Name</th>
-          <th>Barcode</th>
-          <th>SKU</th>
-          <th>Category</th>
-          <th class="text-center">QR Code</th>
+          <th style="width: 40px;"><input type="checkbox" class="form-check-input" id="selectAll" aria-label="Select all products shown"></th>
+          <th style="width: 90px;">QR code</th>
+          <th>Product</th>
+          <th>Pack</th>
+          <th>Price</th>
+          <th>Code</th>
+          <th></th>
         </tr>
       </thead>
-      <tbody>
-        <% @products.each do |product| %>
-          <tr>
-            <td class="fw-semibold"><%= product.name %></td>
-            <td><code><%= product.barcode %></code></td>
-            <td><%= product.sku %></td>
-            <td><%= product.category&.name %></td>
-            <td class="text-center" style="width: 120px;">
-              <%= product.qr_code_svg.html_safe %>
+      <tbody id="labelRows">
+        <% @labels.each do |label| %>
+          <% product = label.product %>
+          <tr data-search="<%= [product.name, label.pack, label.code, product.sku].compact.join(' ').downcase %>" data-category="<%= product.category_id %>">
+            <td>
+              <input type="checkbox" class="form-check-input" value="<%= label.key %>" data-pick <%= 'disabled' unless label.code %>
+                     aria-label="Select <%= [product.name, label.pack].compact.join(' ') %>">
             </td>
-          </tr>
-        <% end %>
-        <% if @products.empty? %>
-          <tr>
-            <td colspan="5" class="text-center text-muted py-4">No products found</td>
+            <td><div class="qr-thumb"><%= label_qr_svg(label.code) if label.code %></div></td>
+            <td>
+              <div class="fw-semibold"><%= product.name %></div>
+              <small class="text-muted"><%= [product.category&.name, product.sku.presence].compact.join(' · ') %></small>
+            </td>
+            <td><%= label.pack || 'Single pack' %></td>
+            <td><%= number_to_currency(label.price, unit: '₹') %></td>
+            <td>
+              <% if label.code %>
+                <code><%= label.code %></code>
+                <% if label.shared %><div class="small text-muted">Same code for all packs</div><% end %>
+              <% else %>
+                <span class="text-danger small">No code yet</span>
+              <% end %>
+            </td>
+            <td class="text-end">
+              <button type="button" class="btn btn-sm btn-outline-secondary" data-barcode-url="<%= barcodes_admin_product_path(product) %>" data-barcode-save-url="<%= update_barcode_admin_product_path(product) %>">
+                <%= label.code && !label.shared ? 'Change code' : 'Add code' %>
+              </button>
+            </td>
           </tr>
         <% end %>
       </tbody>
     </table>
+    <p class="text-center text-muted py-4" id="noLabels" <%= 'hidden' if @labels.any? %>>No products found.</p>
   </div>
 </div>
 
-<%# Print layout — grid of QR cards, 4 per row %>
+<%= render 'admin/products/barcode_modal' %>
+
 <style>
-  @media print {
-    .d-print-none { display: none !important; }
-    .print-grid { display: flex !important; flex-wrap: wrap; gap: 12px; }
-    .print-card { border: 1px solid #ccc; border-radius: 6px; padding: 10px; text-align: center; width: 22%; box-sizing: border-box; }
-    .print-card svg { width: 100px; height: 100px; }
-    .navbar, .sidebar, footer, .btn { display: none !important; }
-    body { margin: 0; }
-  }
+  .qr-thumb svg { display: block; width: 64px; height: 64px; }
 </style>
 
-<div class="print-grid" style="display:none;">
-  <% @products.each do |product| %>
-    <div class="print-card">
-      <%= product.qr_code_svg.html_safe %>
-      <div style="font-size:11px; font-weight:bold; margin-top:4px;"><%= product.name %></div>
-      <div style="font-size:10px; color:#555;"><%= product.barcode %></div>
-    </div>
-  <% end %>
-</div>
+<script>
+(function () {
+  const rows = [...document.querySelectorAll('#labelRows tr')];
+  const search = document.getElementById('labelSearch');
+  const category = document.getElementById('labelCategory');
+  const selectAll = document.getElementById('selectAll');
+  const printBtn = document.getElementById('printSelected');
+  const box = row => row.querySelector('[data-pick]');
+  const pickable = () => rows.filter(r => !r.hidden && !box(r).disabled);
+
+  function refresh() {
+    // Products ticked before a search stay selected while they are filtered out.
+    const count = rows.filter(r => box(r).checked).length;
+    document.getElementById('selectedCount').textContent = count;
+    printBtn.disabled = count === 0;
+    const shown = pickable();
+    const ticked = shown.filter(r => box(r).checked).length;
+    selectAll.checked = shown.length > 0 && ticked === shown.length;
+    selectAll.indeterminate = ticked > 0 && ticked < shown.length;
+  }
+
+  function filter() {
+    const words = search.value.toLowerCase().split(/\s+/).filter(Boolean);
+    rows.forEach(r => {
+      r.hidden = !(words.every(w => r.dataset.search.includes(w)) && (!category.value || r.dataset.category === category.value));
+    });
+    document.getElementById('noLabels').hidden = rows.some(r => !r.hidden);
+    refresh();
+  }
+
+  search.addEventListener('input', filter);
+  category.addEventListener('change', filter);
+  document.getElementById('labelRows').addEventListener('change', refresh);
+  selectAll.addEventListener('change', () => {
+    const on = selectAll.checked;
+    pickable().forEach(r => { box(r).checked = on; });
+    refresh();
+  });
+  printBtn.addEventListener('click', () => {
+    const keys = rows.filter(r => box(r).checked).map(r => box(r).value);
+    window.open(`<%= admin_print_qr_codes_path %>?items=${keys.join(',')}`, '_blank', 'noopener');
+  });
+
+  // Show new codes once the popup is closed.
+  const modal = document.getElementById('barcodeModal');
+  let saved = false;
+  modal.addEventListener('barcode:saved', () => { saved = true; });
+  modal.addEventListener('hidden.bs.modal', () => { if (saved) location.reload(); });
+
+  // The browser may restore ticks after Back or a reload.
+  window.addEventListener('pageshow', filter);
+})();
+</script>

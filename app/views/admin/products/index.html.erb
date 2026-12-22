@@ -318,6 +318,20 @@
 
 <%= render 'admin/products/delete_loading_overlay' %>
 <%= render 'admin/products/barcode_modal' %>
+<style>
+  .qr-count { font-size: 10px; line-height: 1.2; margin-top: 3px; color: #b45309; }
+  .qr-count.is-done { color: #15803d; }
+</style>
+<script>
+  // Keep the small QR count in the table right after a code is saved or removed.
+  document.getElementById('barcodeModal').addEventListener('barcode:saved', e => {
+    const { saveUrl, mapped, total } = e.detail;
+    const el = document.querySelector(`[data-qr-count="${saveUrl}"]`);
+    if (!el) return;
+    el.classList.toggle('is-done', mapped === total);
+    el.querySelector('span').textContent = mapped === total ? 'done' : `${mapped}/${total}`;
+  });
+</script>
 
 
 <!-- Products Table -->
@@ -462,6 +476,11 @@
                   </td>
                   <td class="align-middle">
                     <span class="badge bg-secondary-subtle text-secondary"><%= product.category&.name || 'No Category' %></span>
+                    <%# Codes mapped / packs, e.g. "QR 2/3". Same rows as the QR / Barcode popup. %>
+                    <% code_owners = product.has_multiple_quantities? && product.product_variants.any? ? product.product_variants : [product] %>
+                    <% mapped = code_owners.count { |o| o.barcode.present? } %>
+                    <div class="qr-count <%= 'is-done' if mapped == code_owners.size %>" data-qr-count="<%= update_barcode_admin_product_path(product) %>"
+                         title="QR / barcode mapped">QR <span><%= mapped == code_owners.size ? 'done' : "#{mapped}/#{code_owners.size}" %></span></div>
                   </td>
                   <td class="align-middle">
                     <div>

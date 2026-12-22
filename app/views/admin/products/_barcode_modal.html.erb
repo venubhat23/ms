@@ -155,6 +155,9 @@
         row = data.row;
         $('found').replaceChildren();
         show();
+        modalEl.dispatchEvent(new CustomEvent('barcode:saved', { detail: {
+          saveUrl, total: rowsEl.querySelectorAll('[data-row]').length, mapped: rowsEl.querySelectorAll('[data-badge].bg-success').length
+        } }));
         say(done(), 'success');
       } catch (err) {
         say(err.message, 'danger');

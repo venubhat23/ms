@@ -43,6 +43,13 @@ class Customer::SessionsController < Customer::BaseController
       return render json: { success: false, message: 'Please enter a valid 10-digit mobile number.' }, status: :unprocessable_entity
     end
 
+    # Only registered customers get a code — no SMS for unknown/staff numbers.
+    if (problem = OtpLoginAccount.check(mobile))
+      return render json: { success: false, message: problem[:error], not_found: problem[:not_found],
+                            register_url: (customer_register_path if problem[:not_found]) },
+                    status: problem[:not_found] ? :not_found : :forbidden
+    end
+
     status, retry_after = OtpVerification.rate_limit_status(mobile)
     if status != :ok
       message = status == :cooldown ? "Please wait #{retry_after}s before requesting another OTP." : 'Too many OTP requests. Please try again later.'
@@ -74,9 +81,11 @@ class Customer::SessionsController < Customer::BaseController
 
     case OtpVerification.verify(mobile, otp_code, purpose: 'login')
     when :verified
-      result = OtpLoginAccount.find_or_create(mobile)
+      result = OtpLoginAccount.find_or_create(mobile, create: false)
       if result[:error]
-        return render json: { success: false, message: result[:error] }, status: :forbidden
+        return render json: { success: false, message: result[:error], not_found: result[:not_found],
+                              register_url: (customer_register_path if result[:not_found]) },
+                      status: result[:not_found] ? :not_found : :forbidden
       end
 
       sign_in_customer(result[:customer])

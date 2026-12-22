@@ -8,7 +8,28 @@
 #      — create the User login for that Customer instead of a duplicate.
 #   3. Nobody — create a fresh User + Customer.
 # Returns { user:, customer:, is_new_user: } or { error: }.
+# With create: false (web login) step 3 is skipped and an unknown number gets
+# { error:, not_found: true } instead of a new account.
 class OtpLoginAccount
+  NOT_FOUND_MESSAGE = 'No account found with this mobile number. Please check the number or create an account.'.freeze
+
+  # Can this number log in by OTP? Checked BEFORE an SMS is sent, so unknown
+  # or staff numbers never get a code. Returns nil when OK, else
+  # { error:, not_found: true/false }.
+  def self.check(mobile)
+    user = find_by_mobile_variants(User, mobile)
+    if user
+      return { error: 'This number is linked to a staff account. Please log in with your password.', not_found: false } unless user.customer?
+      return { error: 'Your account is inactive. Please contact support.', not_found: false } unless user.status
+      return nil
+    end
+
+    customer = find_by_mobile_variants(Customer, mobile)
+    return { error: NOT_FOUND_MESSAGE, not_found: true } unless customer
+    return { error: 'Your account is inactive. Please contact support.', not_found: false } if customer.status == false
+    nil
+  end
+
   def self.find_by_mobile_variants(klass, formatted_mobile)
     variants = [
       formatted_mobile,
@@ -21,7 +42,7 @@ class OtpLoginAccount
     klass.where(mobile: variants).first
   end
 
-  def self.find_or_create(mobile)
+  def self.find_or_create(mobile, create: true)
     user = find_by_mobile_variants(User, mobile)
 
     if user
@@ -69,6 +90,8 @@ class OtpLoginAccount
       new_user.save!
       return { user: new_user, customer: existing_customer, is_new_user: false }
     end
+
+    return { error: NOT_FOUND_MESSAGE, not_found: true } unless create
 
     ActiveRecord::Base.transaction do
       new_user = User.new(

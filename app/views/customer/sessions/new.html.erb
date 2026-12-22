@@ -167,6 +167,7 @@
   .otp-msg.show { display: flex; gap: 8px; align-items: flex-start; animation: paneIn .25s ease; }
   .otp-msg.ok  { background: #e8f5e0; color: var(--green-dark); }
   .otp-msg.err { background: #fdecee; color: #a61e2d; }
+  .otp-msg-link { color: var(--green-dark); font-weight: 700; text-decoration: underline; white-space: nowrap; }
 
   .btn-login .spinner-border { width: 1rem; height: 1rem; border-width: .15em; margin-right: 8px; vertical-align: -2px; }
   .btn-login:disabled { opacity: .75; }
@@ -206,7 +207,7 @@
                  <%= 'autofocus' if mode == 'otp' %>>
         </div>
       </div>
-      <p class="otp-hint"><i class="bi bi-shield-lock"></i>We'll text you a 6-digit code. New here? Your account is created automatically.</p>
+      <p class="otp-hint"><i class="bi bi-shield-lock"></i>We'll text a 6-digit code to your registered mobile number.</p>
       <div class="d-grid mb-4">
         <button type="submit" class="btn btn-login" id="otpSendBtn">
           <i class="bi bi-send me-2"></i>Send OTP
@@ -360,10 +361,19 @@
       });
     });
 
-    function showMsg(text, ok) {
+    function showMsg(text, ok, registerUrl) {
       msg.className = 'otp-msg show ' + (ok ? 'ok' : 'err');
       msg.querySelector('i').className = 'bi ' + (ok ? 'bi-check-circle-fill' : 'bi-exclamation-triangle-fill');
-      msg.querySelector('span').textContent = text;
+      var span = msg.querySelector('span');
+      span.textContent = text;
+      if (registerUrl) {
+        var a = document.createElement('a');
+        a.href = registerUrl;
+        a.className = 'otp-msg-link';
+        a.textContent = 'Create an account';
+        span.appendChild(document.createTextNode(' '));
+        span.appendChild(a);
+      }
     }
     function hideMsg() { msg.className = 'otp-msg'; }
 
@@ -425,7 +435,7 @@
           boxes[0].focus();
           startCountdown(res.retry_after);
         } else {
-          showMsg(res.message || 'Could not send OTP.', false);
+          showMsg(res.message || 'Could not send OTP.', false, res.register_url);
           if (res.retry_after && stepVerify.classList.contains('active')) startCountdown(res.retry_after);
         }
       });
@@ -524,7 +534,7 @@
         }
         verifying = false;
         busy(verifyBtn, false);
-        showMsg(res.message || 'Incorrect OTP.', false);
+        showMsg(res.message || 'Incorrect OTP.', false, res.register_url);
         boxesWrap.classList.add('error');
         setTimeout(function() { clearBoxes(); boxes[0].focus(); }, 450);
       });

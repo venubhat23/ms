@@ -85,7 +85,7 @@ class Admin::BookingsController < Admin::ApplicationController
       term = "%#{ActiveRecord::Base.sanitize_sql_like(params[:search].strip)}%"
       @bookings = @bookings.where(
         "bookings.booking_number ILIKE :t OR bookings.customer_name ILIKE :t OR bookings.customer_email ILIKE :t " \
-        "OR bookings.customer_phone ILIKE :t " \
+        "OR bookings.customer_phone ILIKE :t OR bookings.external_order_id ILIKE :t OR bookings.external_partner ILIKE :t " \
         "OR bookings.customer_id IN (SELECT id FROM customers WHERE CONCAT_WS(' ', first_name, last_name) ILIKE :t OR mobile ILIKE :t) " \
         "OR bookings.id IN (SELECT bi.booking_id FROM booking_items bi JOIN products p ON p.id = bi.product_id WHERE p.name ILIKE :t)",
         t: term

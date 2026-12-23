@@ -259,6 +259,14 @@
                 <i class="bi bi-globe me-1"></i>Customer Website
               </span>
             </div>
+          <% elsif @booking.booked_by == Booking::THIRD_PARTY %>
+            <div class="col-md-6">
+              <strong class="text-muted d-block">Order Source</strong>
+              <span class="badge px-2 py-1" style="background:#fff7ed;color:#9a3412;border:1px solid #fdba74;">
+                <i class="bi bi-box-arrow-in-down me-1"></i>3P Booking
+              </span>
+              <span class="ms-1"><%= @booking.external_partner %><%= " · #{@booking.external_order_id}" if @booking.external_order_id.present? %></span>
+            </div>
           <% end %>
         </div>
       </div>

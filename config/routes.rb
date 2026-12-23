@@ -142,6 +142,19 @@ Rails.application.routes.draw do
     namespace :v1 do
       # Public API endpoints (no authentication required)
       get 'public/search_sub_agents', to: 'public#search_sub_agents'
+
+      # Open API for other websites: catalog, booking and order status.
+      # See docs/PUBLIC_API.md.
+      namespace :public do
+        match '*path', to: 'base#preflight', via: :options
+        get 'brand', to: 'catalog#brand'
+        get 'products', to: 'catalog#index'
+        get 'products/:id', to: 'catalog#show', constraints: { id: /\d{1,9}/ }
+        get 'delivery/:pincode', to: 'catalog#delivery', constraints: { pincode: /\d{6}/ }
+        post 'bookings', to: 'bookings#create'
+        get 'bookings/:booking_number', to: 'bookings#show'
+        match '*path', to: 'base#not_found', via: :all
+      end
     end
   end
 

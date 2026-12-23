@@ -1,4 +1,7 @@
 class Booking < ApplicationRecord
+  # booked_by for orders other websites place through /api/v1/public/bookings.
+  THIRD_PARTY = 'third_party'.freeze
+
   # Non-admin booking channels (franchise self-service, mobile app, affiliate)
   # set this before save so BookingItem lets the booking through even when
   # requested quantity exceeds available stock, pushing product stock

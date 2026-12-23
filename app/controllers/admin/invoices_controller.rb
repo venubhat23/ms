@@ -7,20 +7,22 @@ class Admin::InvoicesController < Admin::ApplicationController
     # Show only regular invoices by default (exclude booking invoices)
     invoice_type = params[:type] || 'regular'  # Default to 'regular' only
 
-    # Newest first, paginated in SQL — previously the newest 200 invoices were
-    # loaded and mapped in Ruby just to show one page of 50. The window stays
-    # within those newest 200 (apply_search_filters' cap), as before.
-    offset = [params[:offset]&.to_i || 0, 0].max
-    limit = (params[:limit]&.to_i || 50).clamp(0, [200 - offset, 0].max)
-    regular_invoices = build_regular_invoices_query
-                         .reorder(created_at: :desc, id: :desc)
-                         .offset(offset).limit(limit).to_a
+    query = build_regular_invoices_query.reorder(created_at: :desc, id: :desc)
+    if params[:limit].present?
+      # The Export button asks for the newest matching invoices in one go.
+      regular_invoices = query.limit(params[:limit].to_i.clamp(0, 200)).to_a
+    else
+      @invoice_pages = query.page(params[:page]).per(listing_per_page)
+      regular_invoices = @invoice_pages.to_a
+    end
     booking_lookup = booking_numbers_lookup(regular_invoices)
     preload_walk_in_bookings(regular_invoices)
     @invoices = regular_invoices.map { |inv| prepare_invoice_data(inv, 'regular', booking_lookup) }
 
     # Calculate summary statistics for regular invoices only
     @stats = calculate_regular_invoice_stats_only
+    # Same filters as the list, so the page buttons need no count of their own.
+    @invoice_pages&.instance_variable_set(:@total_count, @stats[:total_invoices])
 
     # Get delivery persons for filter dropdown — shares the cache key
     # WarmAdminCustomersCacheJob already keeps warm every 2 minutes.

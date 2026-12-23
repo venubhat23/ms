@@ -25,7 +25,8 @@ class Api::V1::Admin::ProductsController < Api::V1::Admin::BaseController
 
   # GET /api/v1/admin/products/:id
   def show
-    product = Product.with_total_stock.includes(:category, :product_variants).find(params[:id])
+    product = Product.with_total_stock.eager_load(:category, image_attachment: :blob)
+                     .preload(:product_variants, additional_images_attachments: :blob).find(params[:id])
     render_success(product_response(product, detailed: true))
   rescue ActiveRecord::RecordNotFound
     render_error('Product not found', nil, :not_found)

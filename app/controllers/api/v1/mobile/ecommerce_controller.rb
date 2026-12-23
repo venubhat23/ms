@@ -238,6 +238,8 @@ class Api::V1::Mobile::EcommerceController < Api::V1::Mobile::BaseController
     # Product.active.find per item) — reused again after save, below.
     requested_product_ids = booking_params[:booking_items_attributes]&.map { |i| i[:product_id] }&.uniq || []
     products_by_id = Product.active.where(id: requested_product_ids).index_by(&:id)
+    requested_variant_ids = booking_params[:booking_items_attributes]&.filter_map { |i| i[:product_variant_id].presence }&.uniq || []
+    variants_by_id = ProductVariant.where(id: requested_variant_ids).index_by(&:id)
 
     booking_params[:booking_items_attributes]&.each do |item_params|
       product_id = item_params[:product_id]
@@ -252,7 +254,7 @@ class Api::V1::Mobile::EcommerceController < Api::V1::Mobile::BaseController
         # app is allowed to book past available stock (unlike the admin
         # panel), so a shortage here no longer blocks the booking.
         if product.has_multiple_quantities? && variant_id.present?
-          variant = ProductVariant.find_by(id: variant_id)
+          variant = variants_by_id[variant_id.to_i]
           avail = variant ? variant.available_stock.to_f : 0.0
         else
           avail = product.available_quantity

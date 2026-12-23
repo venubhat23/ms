@@ -32,11 +32,11 @@
     <div class="table-responsive">
       <table class="table table-hover align-middle mb-0">
         <thead class="table-light"><tr><th>Account Name</th><th>Code</th><th>Type</th><th class="text-end">Entries</th><th class="text-end">Balance</th><th>Status</th><th class="text-end">Actions</th></tr></thead>
-        <tbody>
+        <tbody data-ms-pager="<%= listing_per_page %>">
           <% LedgerAccount::TYPES.each do |key, label, _| %>
             <% list = @accounts.select { |a| a.account_type == key } %>
             <% next if list.empty? %>
-            <tr class="coa-group"><td colspan="7"><%= label %> (<%= list.size %>)</td></tr>
+            <tr class="coa-group" data-ms-pager-head><td colspan="7"><%= label %> (<%= list.size %>)</td></tr>
             <% list.each do |a| %>
               <% st = @stats[a.id] || { dr: 0, cr: 0, count: 0 } %>
               <% bal = LedgerAccount::CREDIT_NATURE.include?(a.account_type) ? st[:cr] - st[:dr] : st[:dr] - st[:cr] %>

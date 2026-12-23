@@ -150,6 +150,7 @@ class Api::V1::ClientRequestsController < ApplicationController
   # GET /api/v1/client_requests/:id/stage_history
   def stage_history
     history = @client_request.stage_history.present? ? JSON.parse(@client_request.stage_history) : []
+    names = User.where(id: history.filter_map { |entry| entry['changed_by'] }).pluck(:id, :first_name).to_h
 
     render json: {
       success: true,
@@ -158,7 +159,7 @@ class Api::V1::ClientRequestsController < ApplicationController
         current_stage: @client_request.stage,
         history: history.map { |entry|
           entry.merge(
-            'changed_by_name' => entry['changed_by'] ? User.find_by(id: entry['changed_by'])&.first_name : nil
+            'changed_by_name' => entry['changed_by'] ? names[entry['changed_by'].to_i] : nil
           )
         }
       }

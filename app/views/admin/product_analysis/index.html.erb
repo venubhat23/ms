@@ -368,7 +368,7 @@
               <th class="text-end">Stock</th>
             </tr>
           </thead>
-          <tbody>
+          <tbody data-ms-pager="<%= listing_per_page %>">
             <% d[:table].each do |r| %>
               <tr class="pa-row-<%= r[:status] %>" data-status="<%= r[:status] %>" data-sold="<%= r[:qty].positive? %>" data-name="<%= r[:name].downcase %>">
                 <td>

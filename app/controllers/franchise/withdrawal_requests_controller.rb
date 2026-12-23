@@ -4,7 +4,7 @@ class Franchise::WithdrawalRequestsController < Franchise::BaseController
   def index
     @withdrawal_requests = current_franchise.franchise_withdrawal_requests
                                              .includes(:booking, :tagged_bookings)
-                                             .recent.page(params[:page]).per(20)
+                                             .recent.page(params[:page]).per(listing_per_page)
     @wallet = current_franchise.franchise_wallet
   end
 

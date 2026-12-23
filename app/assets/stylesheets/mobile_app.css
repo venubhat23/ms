@@ -510,3 +510,38 @@ body > .dropdown-menu.ms-floating-menu {
     color: #3e5a1f;
   }
 }
+
+/* Page buttons added by mobile_app.js. On paper every record is printed. */
+@media screen {
+  .ms-page-off {
+    display: none !important;
+  }
+}
+
+.ms-pager {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  padding: 0.75rem 1rem;
+}
+
+.ms-pager[hidden] {
+  display: none;
+}
+
+.ms-pager-info {
+  color: #6c757d;
+  font-size: 0.875rem;
+}
+
+.ms-pager .pagination {
+  flex-wrap: wrap;
+}
+
+@media print {
+  .ms-pager {
+    display: none !important;
+  }
+}

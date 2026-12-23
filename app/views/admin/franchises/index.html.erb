@@ -83,7 +83,7 @@
       <h5 class="mb-0">Franchise List</h5>
       <div class="d-flex gap-2">
         <div class="position-relative">
-          <input type="text" class="form-control" placeholder="Search franchises..." id="searchInput">
+          <input type="text" class="form-control" placeholder="Search franchises..." id="searchInput" data-ms-search-all>
           <i class="bi bi-search position-absolute top-50 end-0 translate-middle-y me-3"></i>
         </div>
       </div>
@@ -200,6 +200,11 @@
       </div>
     <% end %>
   </div>
+  <% if @franchises.total_pages > 1 %>
+    <div class="card-footer bg-transparent">
+      <%= paginate @franchises %>
+    </div>
+  <% end %>
 </div>
 
 <script>

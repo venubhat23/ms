@@ -41,7 +41,7 @@
                   <th class="py-2 text-muted fw-semibold text-end pe-4" style="font-size:0.75rem;text-transform:uppercase;letter-spacing:0.4px;">Procurement Cost</th>
                 </tr>
               </thead>
-              <tbody>
+              <tbody data-ms-pager="<%= listing_per_page %>">
                 <% data[:vendor_breakdown].each do |vd| %>
                   <% pct = data[:total_procurement] > 0 ? (vd[:total_cost] / data[:total_procurement] * 100).round(1) : 0 %>
                   <tr>

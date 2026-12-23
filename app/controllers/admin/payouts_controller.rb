@@ -39,7 +39,7 @@ class Admin::PayoutsController < Admin::ApplicationController
     @payouts = @payouts.includes(:payout_audit_logs)
                        .order(payout_date: :desc, created_at: :desc)
                        .page(params[:page])
-                       .per(20)
+                       .per(listing_per_page)
 
     # Batch-load the policy behind each visible row (was a
     # LifeInsurance.find_by per policy group in the view).
@@ -159,7 +159,7 @@ class Admin::PayoutsController < Admin::ApplicationController
     @receipts = @q.result(distinct: true)
                   .includes(:payout_distributions)
                   .page(params[:page])
-                  .per(20)
+                  .per(listing_per_page)
 
     @receipt_summary = {
       total_received: CommissionReceipt.sum(:total_commission_received),

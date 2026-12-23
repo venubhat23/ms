@@ -780,8 +780,8 @@ class Admin::ReportsController < Admin::ApplicationController
     # Start the page of rows in the background while the summary queries run.
     if params[:print].blank?
       case @view
-      when 'items' then @items = @report.items.page(params[:page]).per(100).load_async
-      when 'bookings' then @bookings = @report.bookings.page(params[:page]).per(50).load_async
+      when 'items' then @items = @report.items.page(params[:page]).per(listing_per_page).load_async
+      when 'bookings' then @bookings = @report.bookings.page(params[:page]).per(listing_per_page).load_async
       end
     end
 

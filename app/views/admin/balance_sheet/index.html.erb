@@ -138,13 +138,7 @@
     </div>
     <div class="card-footer bg-transparent d-flex justify-content-between align-items-center small">
       <span>Total Count: <strong><%= @total_count %></strong></span>
-      <% if @total_pages > 1 %>
-        <ul class="pagination pagination-sm mb-0">
-          <% (1..@total_pages).each do |p| %>
-            <li class="page-item <%= 'active' if p == @page %>"><%= link_to p, admin_balance_sheet_path(request.query_parameters.merge(page: p)), class: 'page-link' %></li>
-          <% end %>
-        </ul>
-      <% end %>
+      <%= render 'shared/page_numbers', page: @page, total_pages: @total_pages %>
     </div>
   </div>
 </div>

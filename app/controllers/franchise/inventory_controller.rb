@@ -15,6 +15,6 @@ class Franchise::InventoryController < Franchise::BaseController
     @stock_movements = movements.includes(:product)
                                  .recent
                                  .page(params[:page])
-                                 .per(20)
+                                 .per(listing_per_page)
   end
 end

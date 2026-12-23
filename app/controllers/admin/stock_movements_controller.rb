@@ -32,7 +32,7 @@ class Admin::StockMovementsController < Admin::ApplicationController
 
     # Order by most recent
     total_count = @stock_movements.except(:eager_load, :preload).async_count
-    @stock_movements = @stock_movements.recent.page(params[:page]).per(50).load_async
+    @stock_movements = @stock_movements.recent.page(params[:page]).per(listing_per_page).load_async
 
     # For filter options (sent alongside the page query, not after it)
     @products = Product.where(id: StockMovement.select(:product_id)).order(:name).load_async
@@ -79,7 +79,7 @@ class Admin::StockMovementsController < Admin::ApplicationController
                                      .group('products.id')
                                      .order(:name)
                                      .page(params[:page])
-                                     .per(20)
+                                     .per(listing_per_page)
 
     if params[:search].present?
       @products_with_movements = @products_with_movements.where(

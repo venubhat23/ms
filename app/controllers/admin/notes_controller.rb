@@ -22,7 +22,7 @@ class Admin::NotesController < ApplicationController
                            search_term, search_term, search_term)
     end
 
-    @notes = @notes.page(params[:page]).per(20)
+    @notes = @notes.page(params[:page]).per(listing_per_page)
 
     # Calculate statistics
     @stats = calculate_note_stats

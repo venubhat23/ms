@@ -8,7 +8,7 @@ class Admin::DocumentsController < Admin::ApplicationController
       @documents = @documentable.uploaded_documents.recent.page(params[:page]).per(10)
       @page_title = "Documents for #{@documentable.class.name} ##{@documentable.id}"
     else
-      @documents = Document.includes(:documentable).recent.page(params[:page]).per(20)
+      @documents = Document.includes(:documentable).recent.page(params[:page]).per(listing_per_page)
       @page_title = "All Documents"
     end
 

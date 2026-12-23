@@ -21,7 +21,7 @@ class Admin::CreditNotesController < Admin::ApplicationController
     units   = CreditNoteItem.where(credit_note_id: plain.select(:id)).async_sum(:quantity)
     month   = CreditNote.where(credit_date: Date.current.all_month).async_pick(*count_and_sum)
 
-    @per_page = 25
+    @per_page = listing_per_page
     @page = [params[:page].to_i, 1].max
     @credit_notes = scope.recent.offset((@page - 1) * @per_page).limit(@per_page).load_async
 

@@ -23,7 +23,7 @@ class Admin::UsersController < Admin::ApplicationController
       @users = @users.inactive
     end
 
-    @users = @users.order(created_at: :desc).page(params[:page]).load_async
+    @users = @users.order(created_at: :desc).page(params[:page]).per(listing_per_page).load_async
 
     # Statistics — one grouped count instead of 4 separate COUNT(*) round trips
     type_counts = User.group(:user_type).async_count

@@ -23,7 +23,7 @@ class Admin::VendorsController < Admin::ApplicationController
     # (with_purchase_totals) instead of loading every purchase record.
     @vendors = scope.with_purchase_totals
                     .order(created_at: :desc)
-                    .page(params[:page]).per(20)
+                    .page(params[:page]).per(listing_per_page)
 
     status_counts = status_counts.value
     @total_vendor_count  = status_counts.values.sum
@@ -37,7 +37,7 @@ class Admin::VendorsController < Admin::ApplicationController
   end
 
   def show
-    @purchases = @vendor.vendor_purchases.includes(:vendor_purchase_items).recent.limit(10).load
+    @purchases = @vendor.vendor_purchases.includes(:vendor_purchase_items).recent.limit(10).load_async
     @stock_summary = InventoryService.new.vendor_stock_summary(@vendor)
   end
 

@@ -12,7 +12,7 @@ class StoreAdmin::ExpensesController < StoreAdmin::ApplicationController
       @expenses = @expenses.where(category: params[:category])
     end
 
-    @expenses = @expenses.page(params[:page]).per(20) if @expenses.respond_to?(:page)
+    @expenses = @expenses.page(params[:page]).per(listing_per_page) if @expenses.respond_to?(:page)
 
     @total_expenses = @current_store.expenses.sum(:amount)
     @monthly_expenses = @current_store.expenses

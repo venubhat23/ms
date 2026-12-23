@@ -40,18 +40,17 @@ if defined?(Rails::Server)
     started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
 
     pools = ActiveRecord::Base.connection_handler.connection_pools
-    pools.each do |pool|
-      Array.new(pool.size) do
-        Thread.new do
-          pool.with_connection { |conn| conn.execute("SELECT 1") }
-        rescue => e
-          Rails.logger.warn("[warm_db_connections] failed to warm a connection for #{pool.db_config.name}: #{e.class}: #{e.message}")
-        end
-      end.each(&:join)
+    results = pools.map do |pool|
+      result = DbRouteKeeper.sweep(pool)
+      Rails.logger.warn("[warm_db_connections] #{pool.db_config.name}: #{result[:slow]} slow connection(s), #{result[:fixed]} moved to a fast route") if result[:slow].positive?
+      result
+    rescue => e
+      Rails.logger.warn("[warm_db_connections] failed to warm #{pool.db_config.name}: #{e.class}: #{e.message}")
+      nil
     end
 
     elapsed_ms = ((Process.clock_gettime(Process::CLOCK_MONOTONIC) - started) * 1000).round
-    Rails.logger.info("[warm_db_connections] warmed #{pools.sum(&:size)} connections across #{pools.size} pool(s) in #{elapsed_ms}ms")
+    Rails.logger.info("[warm_db_connections] warmed #{results.compact.sum { |r| r[:checked] }} connections across #{pools.size} pool(s) in #{elapsed_ms}ms")
   end
 
   # First hit of a page after a deploy also compiles its template and fills

@@ -187,7 +187,7 @@ class Product < ApplicationRecord
   scope :by_category, ->(category_id) { where(category_id: category_id) }
   scope :search, ->(query) {
     words = query.to_s.strip.split(/\s+/)
-    words.inject(all) { |relation, word| relation.where('name ILIKE :q OR sku ILIKE :q', q: "%#{word}%") }
+    words.inject(all) { |relation, word| relation.where('products.name ILIKE :q OR products.sku ILIKE :q', q: "%#{word}%") }
   }
   scope :recent, -> { order(created_at: :desc) }
   scope :by_stock_availability, -> { order(Arel.sql("CASE WHEN stock > 0 THEN 0 ELSE 1 END ASC, display_order ASC NULLS LAST, name ASC")) }

@@ -152,7 +152,7 @@
                 <th class="border-0 fw-semibold text-end">Cash</th>
               </tr>
             </thead>
-            <tbody>
+            <tbody data-ms-pager="<%= listing_per_page %>">
               <% @bookings.each do |b| %>
                 <tr>
                   <td><%= link_to b.booking_number.presence || "##{b.id}", admin_booking_path(b), class: 'fw-semibold text-decoration-none' %></td>

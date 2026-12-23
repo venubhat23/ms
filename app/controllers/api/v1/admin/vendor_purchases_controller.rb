@@ -1,5 +1,7 @@
 class Api::V1::Admin::VendorPurchasesController < Api::V1::Admin::BaseController
   PURCHASE_INCLUDES = [:vendor, :vendor_invoice, { vendor_purchase_items: [:product, :product_variant] }].freeze
+  # The single-row ones join into the purchase query.
+  PURCHASE_JOINS = [:vendor, :vendor_invoice].freeze
 
   # GET /api/v1/admin/vendor_purchases
   # Same list as the web purchases page. Filters: search (vendor name), vendor_id,
@@ -15,13 +17,15 @@ class Api::V1::Admin::VendorPurchasesController < Api::V1::Admin::BaseController
     when 'partial' then scope = scope.where('vendor_purchases.paid_amount > 0 AND vendor_purchases.paid_amount < vendor_purchases.total_amount')
     end
 
-    total_count, pending_count, total_value, outstanding_value = scope.pick(
+    stats = scope.async_pick(
       Arel.sql('COUNT(*)'),
       Arel.sql("COUNT(*) FILTER (WHERE vendor_purchases.status = 'pending')"),
       Arel.sql('COALESCE(SUM(vendor_purchases.total_amount), 0)'),
       Arel.sql('COALESCE(SUM(vendor_purchases.total_amount - vendor_purchases.paid_amount), 0)')
     )
-    purchases = paginate_scope(scope.includes(*PURCHASE_INCLUDES).recent)
+    purchases = paginate_scope(scope.includes(*PURCHASE_INCLUDES).eager_load(*PURCHASE_JOINS).recent).load
+    total_count, pending_count, total_value, outstanding_value = stats.value
+    purchases.instance_variable_set(:@total_count, total_count.to_i)
 
     render_success(
       summary: {
@@ -87,7 +91,7 @@ class Api::V1::Admin::VendorPurchasesController < Api::V1::Admin::BaseController
 
   # GET /api/v1/admin/vendor_purchases/:id
   def show
-    purchase = VendorPurchase.includes(*PURCHASE_INCLUDES).find(params[:id])
+    purchase = VendorPurchase.includes(*PURCHASE_INCLUDES).eager_load(*PURCHASE_JOINS).find(params[:id])
     render_success(self.class.purchase_json(purchase, with_stock: true))
   rescue ActiveRecord::RecordNotFound
     render_error('Purchase not found', nil, :not_found)

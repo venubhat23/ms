@@ -131,7 +131,7 @@
 
 <!-- Products with Batch Information -->
 <% if @product_stats.any? %>
-  <div class="row">
+  <div class="row" data-ms-pager="<%= listing_per_page %>">
     <% @product_stats.each_with_index do |stat, index| %>
       <div class="col-12 mb-4">
         <div class="card border-0 shadow-sm product-card <%= index < 3 ? 'latest-product' : '' %>">

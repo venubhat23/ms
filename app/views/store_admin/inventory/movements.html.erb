@@ -49,7 +49,7 @@
               <th>Date</th>
             </tr>
           </thead>
-          <tbody>
+          <tbody data-ms-pager="<%= listing_per_page %>">
             <% @movements.each do |m| %>
               <tr style="font-size:0.85rem;">
                 <td class="px-4 py-3"><strong><%= m.product&.name || '—' %></strong></td>

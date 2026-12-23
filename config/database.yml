@@ -3,6 +3,9 @@ default: &default
   encoding: unicode
   pool: <%= ENV.fetch("RAILS_MAX_THREADS") { 5 } %>
   connect_timeout: 5
+  # A prepared statement costs a second round trip the first time each
+  # connection sees it, and the database is a network away.
+  prepared_statements: false
 
 development:
   # Pool bumped above the shared default: async_count/load_async checks out an

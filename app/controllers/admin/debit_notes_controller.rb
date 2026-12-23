@@ -26,7 +26,7 @@ class Admin::DebitNotesController < Admin::ApplicationController
     vendor_count = DebitNote.distinct.async_count(:vendor_id)
     @vendors = Vendor.where(id: DebitNote.select(:vendor_id)).order(:name).load_async
 
-    @per_page = 25
+    @per_page = listing_per_page
     @page = [params[:page].to_i, 1].max
     @debit_notes = scope.recent.offset((@page - 1) * @per_page).limit(@per_page).load_async
 

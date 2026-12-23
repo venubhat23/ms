@@ -11,7 +11,7 @@ class Admin::CustomerFormatsController < Admin::ApplicationController
     @customer_formats = filter_by_customer(@customer_formats)
     @customer_formats = filter_by_pattern(@customer_formats)
 
-    @customer_formats = @customer_formats.order(created_at: :desc).page(params[:page]).per(20)
+    @customer_formats = @customer_formats.order(created_at: :desc).page(params[:page]).per(listing_per_page)
 
     # For filter options — cached since these change rarely relative to page views
     # fetch_multi: one Solid Cache round trip for all three (each separate

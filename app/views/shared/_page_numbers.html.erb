@@ -1,0 +1,6 @@
+<%# Page links for listings that work out @page / @total_pages themselves. %>
+<% if total_pages > 1 %>
+  <div class="mt-3 d-flex justify-content-center">
+    <%= paginate Kaminari.paginate_array([], total_count: total_pages).page(page).per(1) %>
+  </div>
+<% end %>

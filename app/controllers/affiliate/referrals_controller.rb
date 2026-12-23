@@ -6,7 +6,7 @@ class Affiliate::ReferralsController < Affiliate::ApplicationController
     @referrals = current_affiliate.referrals
       .includes(:customer)
       .order(created_at: :desc)
-      .page(params[:page]).per(20)
+      .page(params[:page]).per(listing_per_page)
 
     # Filter by status if specified
     if params[:status].present?

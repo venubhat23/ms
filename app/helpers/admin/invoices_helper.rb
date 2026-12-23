@@ -5,7 +5,7 @@ module Admin::InvoicesHelper
   def invoice_product_options(selected_product_id: nil, selected_unit_price: nil)
     options = [content_tag(:option, 'Select Product...', value: '')]
 
-    @invoice_option_products ||= Product.active.includes(:category, :product_variants).order(:name).to_a
+    @invoice_option_products ||= Product.active.eager_load(:category).preload(:product_variants).order(:name).to_a
     @invoice_option_products.each do |product|
       gst_rate = product.gst_enabled ? product.gst_percentage.to_f : 0
 

@@ -5,7 +5,7 @@ class Franchise::StockRequestsController < Franchise::BaseController
   def index
     @stock_requests = current_franchise.franchise_stock_requests
                                         .select(:id, :status, :items_count, :discount_amount, :created_at, :reviewed_at, :booking_id)
-                                        .recent.page(params[:page]).per(20)
+                                        .recent.page(params[:page]).per(listing_per_page)
 
     status_counts = current_franchise.franchise_stock_requests.group(:status).count
     @pending_count  = status_counts["pending"]  || 0

@@ -24,7 +24,14 @@ class ApplicationController < ActionController::Base
     redirect_to root_path, alert: exception.message
   end
 
+  # Rows per page on every listing (Settings > System, 10 by default).
+  helper_method :listing_per_page
+
   protected
+
+  def listing_per_page
+    SystemSetting.default_pagination_per_page
+  end
 
   def after_sign_in_path_for(resource)
     # Special handling for franchise users - redirect directly to bookings

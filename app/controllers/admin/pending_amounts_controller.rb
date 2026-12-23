@@ -22,7 +22,15 @@ class Admin::PendingAmountsController < ApplicationController
     @total_entries_count = status_counts.values.sum
     @pending_amount_total = @pending_amounts.reorder(nil).where(status: :pending).sum(:amount)
 
-    @pending_amounts = @pending_amounts.page(params[:page]).per(20)
+    # After the stats, so the cards keep showing the month's full totals.
+    if params[:search].present?
+      name = "CONCAT_WS(' ', customers.first_name, customers.middle_name, customers.last_name)"
+      term = "%#{ActiveRecord::Base.sanitize_sql_like(params[:search].strip)}%"
+      @pending_amounts = @pending_amounts.where(customer_id: Customer.where("#{name} ILIKE ?", term))
+    end
+    @pending_amounts = @pending_amounts.where(status: params[:status]) if PendingAmount.statuses.key?(params[:status])
+
+    @pending_amounts = @pending_amounts.page(params[:page]).per(listing_per_page)
 
     @customers = Rails.cache.fetch('admin_pending_amounts/filter_customers', expires_in: 5.minutes) do
       Customer.order(:first_name, :last_name).select(:id, :first_name, :middle_name, :last_name).to_a

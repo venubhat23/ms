@@ -363,10 +363,7 @@
             Showing <%= @invoices.count %> of <%= number_with_delimiter(@stats[:total_invoices]) %> invoices
           </div>
           <div>
-            <% if @invoices.count >= 50 %>
-              <%= link_to "Load More", admin_invoices_path(params.permit!.merge(limit: 100)),
-                         class: "btn btn-sm btn-outline-primary" %>
-            <% end %>
+            <%= paginate @invoice_pages if @invoice_pages %>
           </div>
         </div>
       </div>
@@ -1361,10 +1358,25 @@ document.addEventListener('DOMContentLoaded', function() {
     }, 100);
   }
 
-  // Export functionality (if needed)
-  function exportToCSV() {
-    const table = document.querySelector('.table');
+  // The export covers every page of the list (newest 200), not just this one.
+  async function exportToCSV() {
+    let table = document.querySelector('.table');
     if (!table) return;
+
+    const url = new URL(window.location.href);
+    url.searchParams.delete('page');
+    url.searchParams.set('limit', 200);
+    this.disabled = true;
+    try {
+      const response = await fetch(url, { credentials: 'same-origin' });
+      const full = new DOMParser().parseFromString(await response.text(), 'text/html').querySelector('.table');
+      if (!response.ok || !full) throw new Error('No invoice list in the reply');
+      table = full;
+    } catch (error) {
+      alert('Could not load all invoices. Only the invoices on this page will be exported.');
+    } finally {
+      this.disabled = false;
+    }
 
     let csv = [];
     const rows = table.querySelectorAll('tr');
@@ -1387,12 +1399,12 @@ document.addEventListener('DOMContentLoaded', function() {
 
     const csvContent = csv.join('\n');
     const blob = new Blob([csvContent], { type: 'text/csv' });
-    const url = window.URL.createObjectURL(blob);
+    const fileUrl = window.URL.createObjectURL(blob);
     const link = document.createElement('a');
-    link.href = url;
+    link.href = fileUrl;
     link.download = 'invoices_' + new Date().toISOString().slice(0, 10) + '.csv';
     link.click();
-    window.URL.revokeObjectURL(url);
+    window.URL.revokeObjectURL(fileUrl);
   }
 
   // Add export button (optional)

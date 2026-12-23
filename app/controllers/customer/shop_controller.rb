@@ -165,8 +165,9 @@ class Customer::ShopController < Customer::BaseController
 
         # Create booking items from cart
         total_amount = 0
+        products_by_id = Product.where(id: cart_data.map { |item| item[:product_id] }).index_by(&:id)
         cart_data.each do |item_data|
-          product = Product.find(item_data[:product_id])
+          product = products_by_id[item_data[:product_id].to_i] || raise(ActiveRecord::RecordNotFound, "Couldn't find Product with 'id'=#{item_data[:product_id]}")
           quantity = item_data[:quantity].to_f
           price = item_data[:price].to_f
 

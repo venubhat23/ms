@@ -72,7 +72,7 @@
             <th class="py-3 fw-semibold text-muted text-end pe-4" style="font-size:0.75rem;text-transform:uppercase;letter-spacing:0.4px;">Company Share</th>
           </tr>
         </thead>
-        <tbody>
+        <tbody data-ms-pager="<%= listing_per_page %>">
           <% @commission_data.sort_by { |d| -d[:revenue] }.each do |data| %>
             <tr>
               <td class="px-4 py-3">

@@ -5,7 +5,7 @@ class Admin::BannersController < Admin::ApplicationController
   def index
     @banners = Banner.includes(banner_image_attachment: :blob)
                     .order(:display_order, :created_at)
-                    .page(params[:page]).per(25)
+                    .page(params[:page]).per(listing_per_page)
 
     # Filter by status if specified
     case params[:status]

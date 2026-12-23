@@ -34,7 +34,7 @@ class Admin::DeliveryPeopleController < Admin::ApplicationController
 
     # Handle pagination if Kaminari is available
     if @delivery_people.respond_to?(:page)
-      @delivery_people = @delivery_people.page(params[:page]).per(20)
+      @delivery_people = @delivery_people.page(params[:page]).per(listing_per_page)
       # Fire the paginated listing on its own pooled connection now so its
       # round trip overlaps with a stats cache miss below instead of stacking.
       @delivery_people.load_async
@@ -63,7 +63,7 @@ class Admin::DeliveryPeopleController < Admin::ApplicationController
     # Reuse the cached total instead of a second COUNT(*) round trip when no
     # filter narrows the result set.
     @total_filtered_count = if filters_applied
-      @delivery_people.respond_to?(:total_count) ? @delivery_people.total_count : @delivery_people.count
+      @delivery_people.respond_to?(:total_count) ? @delivery_people.load.total_count : @delivery_people.count
     else
       stats[:total]
     end

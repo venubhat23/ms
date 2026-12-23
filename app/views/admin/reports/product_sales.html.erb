@@ -166,7 +166,7 @@
       <div class="table-responsive">
         <table class="table table-sm table-hover ps-table mb-0">
           <thead><tr><th>Date</th><th>Booking</th><th>Customer</th><th>Store</th><th>Pack</th><th class="text-end">Qty</th><th class="text-end">Unit Price</th><th class="text-end">Discount</th><th class="text-end">Amount</th><th>Status</th></tr></thead>
-          <tbody>
+          <tbody data-ms-pager="<%= listing_per_page %>">
             <% if @orders.empty? %><tr><td colspan="10" class="text-center text-muted py-4">No sales of this item in the selected period.</td></tr><% end %>
             <% @orders.each do |o| %>
               <tr>
@@ -245,7 +245,7 @@
               <th class="text-end">Avg Price</th><th>Share</th><th class="text-end">Returned</th><th>Last Sold</th><th class="ps-noprint"></th>
             </tr>
           </thead>
-          <tbody>
+          <tbody data-ms-pager="<%= listing_per_page %>">
             <% if @rows.empty? %><tr><td colspan="12" class="text-center text-muted py-4">No sales in the selected period.</td></tr><% end %>
             <% @rows.each_with_index do |r, i| %>
               <tr>

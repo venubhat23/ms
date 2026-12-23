@@ -14,12 +14,13 @@ class Admin::CategoriesController < Admin::ApplicationController
       @categories = @categories.where(status: params[:status] == 'active')
     end
 
-    @categories = @categories.page(params[:page]).per(20)
+    @categories = @categories.page(params[:page]).per(listing_per_page)
   end
 
   def show
-    @products = Product.preload_batch_stock(@category.products.includes(:category, image_attachment: :blob).recent.limit(10))
-    @products_count = @category.products_count
+    products_count = @category.products.async_count
+    @products = Product.preload_batch_stock(@category.products.eager_load(:category, image_attachment: :blob).recent.limit(10))
+    @products_count = products_count.value
   end
 
   def new

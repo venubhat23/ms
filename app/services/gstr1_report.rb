@@ -82,9 +82,12 @@ class Gstr1Report
   # ---- invoices ----------------------------------------------------------
 
   def all_invoices
+    # The return notes load in the background meanwhile.
+    credit_notes
+    debit_notes
     @all_invoices ||= Invoice.where(invoice_date: from_date..to_date, payout_type: nil)
                              .where.not(status: 'draft')
-                             .includes(:customer, invoice_items: :product)
+                             .eager_load(:customer).preload(invoice_items: :product)
                              .to_a.sort_by { |i| [i.invoice_date, natural_key(i.invoice_number)] }
   end
 
@@ -110,16 +113,24 @@ class Gstr1Report
 
   # ---- notes -------------------------------------------------------------
 
+  def credit_notes
+    @credit_notes ||= CreditNote.where(credit_date: from_date..to_date)
+                                .includes(:customer, :booking, credit_note_items: :product)
+                                .order(:credit_date, :id).load_async
+  end
+
+  def debit_notes
+    @debit_notes ||= DebitNote.where(debit_date: from_date..to_date)
+                              .includes(:vendor, debit_note_items: :product)
+                              .order(:debit_date, :id).load_async
+  end
+
   def sales_returns
-    @sales_returns ||= CreditNote.where(credit_date: from_date..to_date)
-                                 .includes(:customer, :booking, credit_note_items: :product)
-                                 .order(:credit_date, :id).map { |cn| build_credit_doc(cn) }
+    @sales_returns ||= credit_notes.map { |cn| build_credit_doc(cn) }
   end
 
   def purchase_returns
-    @purchase_returns ||= DebitNote.where(debit_date: from_date..to_date)
-                                   .includes(:vendor, debit_note_items: :product)
-                                   .order(:debit_date, :id).map { |dn| build_debit_doc(dn) }
+    @purchase_returns ||= debit_notes.map { |dn| build_debit_doc(dn) }
   end
 
   def cdnr = sales_returns.select(&:registered?)

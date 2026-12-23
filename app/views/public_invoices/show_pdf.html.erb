@@ -473,6 +473,8 @@
       # Get invoice items with booking expansion for detailed view
       invoice_items = []
       if @invoice.respond_to?(:invoice_items) && @invoice.invoice_items.any?
+        booking_numbers = @invoice.invoice_items.filter_map { |item| item.description.to_s[/#(BK[A-Z0-9]+)/, 1] unless item.product_id.present? }
+        bookings_by_number = Booking.where(booking_number: booking_numbers).includes(booking_items: :product).index_by(&:booking_number)
         @invoice.invoice_items.each do |item|
           # Check if this is a booking summary item
           if item.description&.include?('Booking #') && !item.product_id.present?
@@ -480,11 +482,11 @@
             booking_match = item.description.match(/#(BK[A-Z0-9]+)/)
             if booking_match
               booking_number = booking_match[1]
-              booking = Booking.find_by(booking_number: booking_number)
+              booking = bookings_by_number[booking_number]
 
               if booking&.booking_items&.any?
                 # Add individual booking items instead of summary
-                booking.booking_items.includes(:product).each do |booking_item|
+                booking.booking_items.each do |booking_item|
                   invoice_items << OpenStruct.new(
                     description: booking_item.product&.name || 'Product',
                     quantity: booking_item.quantity || 1,

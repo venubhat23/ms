@@ -19,7 +19,7 @@ class StoreAdmin::BookingsController < StoreAdmin::ApplicationController
       @bookings = @bookings.where(created_at: params[:date_from].to_date..params[:date_to].to_date.end_of_day)
     end
 
-    @bookings = @bookings.page(params[:page]).per(20) if @bookings.respond_to?(:page)
+    @bookings = @bookings.page(params[:page]).per(listing_per_page) if @bookings.respond_to?(:page)
     @summary = calculate_bookings_summary
   end
 

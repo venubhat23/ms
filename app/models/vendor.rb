@@ -48,7 +48,7 @@ class Vendor < ApplicationRecord
     @total_paid ||=
       if has_attribute?(:purchases_paid) then read_attribute(:purchases_paid).to_d
       elsif vendor_purchases.loaded? then vendor_purchases.sum(&:paid_amount)
-      else purchase_and_paid_sums.last
+      else purchase_and_paid_sums[1]
       end
   end
 
@@ -56,11 +56,11 @@ class Vendor < ApplicationRecord
     has_attribute?(:purchases_count) ? read_attribute(:purchases_count).to_i : vendor_purchases.size
   end
 
-  # Both sums in one query (they're nearly always read together, e.g. via
+  # Sums and count in one query (they're nearly always read together, e.g. via
   # outstanding_balance) instead of one round trip each.
   def purchase_and_paid_sums
     @purchase_and_paid_sums ||= vendor_purchases.pick(
-      Arel.sql('COALESCE(SUM(total_amount), 0)'), Arel.sql('COALESCE(SUM(paid_amount), 0)')
+      Arel.sql('COALESCE(SUM(total_amount), 0)'), Arel.sql('COALESCE(SUM(paid_amount), 0)'), Arel.sql('COUNT(*)')
     )
   end
 

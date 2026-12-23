@@ -68,24 +68,25 @@ class Admin::MobileUiController < ActionController::Base
 
     # One pick (count + 2 filtered sums + filtered count) instead of 4
     # separate round trips on the same scope.
-    @today_count, @today_paid_revenue, @today_unpaid_amount, @today_unpaid_count = today_scope.pick(
+    today = today_scope.async_pick(
       Arel.sql("COUNT(*)"),
       Arel.sql("COALESCE(SUM(total_amount) FILTER (WHERE payment_status = 'paid'), 0)"),
       Arel.sql("COALESCE(SUM(total_amount) FILTER (WHERE payment_status <> 'paid'), 0)"),
       Arel.sql("COUNT(*) FILTER (WHERE payment_status <> 'paid')")
     )
-    @today_paid_revenue = @today_paid_revenue.to_f
-    @today_unpaid_amount = @today_unpaid_amount.to_f
-
     pending_scope = Booking.where(status: 'ordered_and_delivery_pending')
-    @pending_count, @pending_amount = pending_scope.pick(
+    pending = pending_scope.async_pick(
       Arel.sql("COUNT(*)"), Arel.sql("COALESCE(SUM(total_amount), 0)")
     )
-    @pending_amount = @pending_amount.to_f
-
-    @recent_bookings = Booking.includes(:customer, :booking_items)
+    @recent_bookings = Booking.eager_load(:customer).preload(:booking_items)
                               .order(created_at: :desc)
-                              .limit(5)
+                              .limit(5).load_async
+
+    @today_count, @today_paid_revenue, @today_unpaid_amount, @today_unpaid_count = today.value
+    @today_paid_revenue = @today_paid_revenue.to_f
+    @today_unpaid_amount = @today_unpaid_amount.to_f
+    @pending_count, @pending_amount = pending.value
+    @pending_amount = @pending_amount.to_f
   end
 
   def new_booking

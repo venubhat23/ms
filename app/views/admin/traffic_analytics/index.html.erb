@@ -160,7 +160,7 @@
           <thead>
             <tr><th>Portal</th><th class="text-end">Views</th><th class="text-end">Visitors</th><th class="text-end">Clicks</th><th class="text-end">Avg. time</th><th class="ta-share-col">Share of views</th></tr>
           </thead>
-          <tbody>
+          <tbody data-ms-pager="<%= listing_per_page %>">
             <% s["sections"].each do |row| %>
               <% share = views.zero? ? 0 : (row["views"] * 100.0 / views).round(1) %>
               <tr>
@@ -281,7 +281,7 @@
         <thead>
           <tr><th>Page</th><th class="text-end">Views</th><th class="text-end">Visitors</th><th class="text-end">Clicks</th><th class="text-end">Avg. time</th><th class="ta-share-col">Share</th></tr>
         </thead>
-        <tbody>
+        <tbody data-ms-pager="<%= listing_per_page %>">
           <% s["pages"].each do |p| %>
             <% share = views.zero? ? 0 : (p["views"] * 100.0 / views).round(1) %>
             <tr>
@@ -319,7 +319,7 @@
           <thead>
             <tr><th>Clicked</th><th>Goes to</th><th>On page</th><th class="text-end">Clicks</th><th class="text-end">Visitors</th></tr>
           </thead>
-          <tbody>
+          <tbody data-ms-pager="<%= listing_per_page %>">
             <% s["clicked"].each do |c| %>
               <tr>
                 <td class="fw-semibold"><span class="ta-ellipsis" title="<%= c['label'] %>"><%= c["label"].presence || "(no text)" %></span></td>

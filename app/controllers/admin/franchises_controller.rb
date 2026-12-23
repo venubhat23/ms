@@ -49,7 +49,7 @@ class Admin::FranchisesController < Admin::ApplicationController
     transactions = @franchise_wallet.franchise_wallet_transactions.includes(:booking)
     @total_credits = transactions.credits.sum(:amount)
     @total_debits = transactions.debits.sum(:amount)
-    @transactions = transactions.recent.page(params[:page]).per(25)
+    @transactions = transactions.recent.page(params[:page]).per(listing_per_page)
   end
 
   def new

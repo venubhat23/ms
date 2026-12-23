@@ -32,8 +32,7 @@ class Admin::ReferralsController < ApplicationController
       )
     end
 
-    # Add pagination manually (25 per page)
-    @referrals = @referrals.limit(25).offset((params[:page]&.to_i || 0) * 25)
+    @referrals = @referrals.page(params[:page]).per(listing_per_page)
 
     # Calculate statistics — 3 queries instead of the 8 serial counts this
     # used to run (status breakdown collapsed into one GROUP BY).
@@ -156,8 +155,7 @@ class Admin::ReferralsController < ApplicationController
       )
     end
 
-    # Add pagination manually (25 per page)
-    @referrals = @referrals.limit(25).offset((params[:page]&.to_i || 0) * 25)
+    @referrals = @referrals.page(params[:page]).per(listing_per_page)
 
     # Calculate statistics for affiliate referrals only — 1 grouped query
     # instead of the 5 serial counts this used to run.

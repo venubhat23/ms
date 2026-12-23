@@ -30,7 +30,7 @@ class Admin::ManualJournalsController < Admin::ApplicationController
                                      .async_sum('manual_journal_lines.debit - manual_journal_lines.credit')
     @accounts = LedgerAccount.ordered.load_async
 
-    @per_page = 25
+    @per_page = listing_per_page
     @page = [params[:page].to_i, 1].max
     @journals = scope.recent.offset((@page - 1) * @per_page).limit(@per_page).load_async
 

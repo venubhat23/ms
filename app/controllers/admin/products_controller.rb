@@ -77,7 +77,7 @@ class Admin::ProductsController < Admin::ApplicationController
       return send_data Product.export_csv(products), filename: "products_#{Date.current}.csv", type: 'text/csv'
     end
 
-    @products = @products.page(params[:page]).per(20)
+    @products = @products.page(params[:page]).per(listing_per_page)
 
     # Kaminari memoizes total_count in this ivar on first access, so pre-seeding
     # it from a short-lived cache avoids a COUNT(*) round trip on every unfiltered
@@ -94,7 +94,7 @@ class Admin::ProductsController < Admin::ApplicationController
   end
 
   def show
-    @delivery_rules = @product.delivery_rules.includes(:product)
+    @delivery_rules = @product.delivery_rules.includes(:product).load
   end
 
   def new
@@ -415,8 +415,9 @@ class Admin::ProductsController < Admin::ApplicationController
     updated = 0
     errors  = []
 
+    products_by_id = Product.where(id: product_updates.keys).index_by(&:id)
     product_updates.each do |id, attrs|
-      product = Product.find_by(id: id)
+      product = products_by_id[id.to_i]
       next unless product
 
       permitted = attrs.permit(:name, :price, :buying_price, :stock, :unit_type, :status, :category_id)
@@ -429,8 +430,9 @@ class Admin::ProductsController < Admin::ApplicationController
       end
     end
 
+    variants_by_id = ProductVariant.where(id: variant_updates.keys).includes(:product).index_by(&:id)
     variant_updates.each do |vid, attrs|
-      variant = ProductVariant.find_by(id: vid)
+      variant = variants_by_id[vid.to_i]
       next unless variant
 
       permitted = attrs.permit(:selling_price, :buying_price, :available_stock)
@@ -817,7 +819,9 @@ class Admin::ProductsController < Admin::ApplicationController
   end
 
   def set_product
-    @product = Product.includes(:product_variants).find(params[:id])
+    scope = Product.preload(:product_variants)
+    scope = scope.eager_load(:category) if action_name == 'show'
+    @product = scope.find(params[:id])
   end
 
   # Shared by #destroy and the bulk "Delete Selected" action so both paths

@@ -24,7 +24,7 @@ class Admin::PurchaseReceiptsController < Admin::ApplicationController
     mode_totals   = plain.group(:payment_mode).async_sum(:amount)
     month         = PurchaseReceipt.where(receipt_date: Date.current.all_month).async_pick(*count_and_sum)
 
-    @per_page = 25
+    @per_page = listing_per_page
     @page = [params[:page].to_i, 1].max
     @purchase_receipts = scope.recent.offset((@page - 1) * @per_page).limit(@per_page).load_async
 

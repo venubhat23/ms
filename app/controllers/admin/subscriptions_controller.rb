@@ -11,7 +11,7 @@ class Admin::SubscriptionsController < Admin::ApplicationController
     @subscriptions = filter_by_customer(@subscriptions)
     @subscriptions = filter_by_delivery_person(@subscriptions)
 
-    @subscriptions = @subscriptions.order(created_at: :desc).page(params[:page]).per(20)
+    @subscriptions = @subscriptions.order(created_at: :desc).page(params[:page]).per(listing_per_page)
 
     # For filter options — cached since these change rarely relative to page views
     # fetch_multi: one Solid Cache round trip for all three (each separate

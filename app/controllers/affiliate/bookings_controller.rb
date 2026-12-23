@@ -25,7 +25,7 @@ class Affiliate::BookingsController < Affiliate::ApplicationController
     @completed_count   = status_counts['completed'] || 0
     @total_value       = affiliate_bookings.sum(:total_amount).to_f
 
-    @bookings = @bookings.page(params[:page]).per(20) if @bookings.respond_to?(:page)
+    @bookings = @bookings.page(params[:page]).per(listing_per_page) if @bookings.respond_to?(:page)
   end
 
   def show

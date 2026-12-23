@@ -43,7 +43,7 @@
           <th></th>
         </tr>
       </thead>
-      <tbody id="labelRows">
+      <tbody id="labelRows" data-ms-pager="<%= listing_per_page %>">
         <% @labels.each do |label| %>
           <% product = label.product %>
           <tr data-search="<%= [product.name, label.pack, label.code, product.sku].compact.join(' ').downcase %>" data-category="<%= product.category_id %>">
@@ -100,7 +100,7 @@
   const MAX_PICKS = <%= Admin::QrCodesController::MAX_PICKS %>;
   const limitNote = document.getElementById('pickLimit');
   const picked = () => rows.filter(r => box(r).checked);
-  const pickable = () => rows.filter(r => !r.hidden && !box(r).disabled);
+  const pickable = () => rows.filter(r => !r.hidden && !r.classList.contains('ms-page-off') && !box(r).disabled);
 
   function refresh() {
     // Products ticked before a search stay selected while they are filtered out.

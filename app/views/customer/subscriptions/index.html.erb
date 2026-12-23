@@ -70,7 +70,7 @@
       <h5 class="mb-0">Active Subscriptions</h5>
     </div>
   </div>
-  <div class="card-body p-0">
+  <div class="card-body p-0" data-ms-pager="<%= listing_per_page %>">
 
     <% if @active_subscriptions.any? %>
       <% @active_subscriptions.each_with_index do |subscription, index| %>
@@ -152,7 +152,7 @@
         <h5 class="mb-0">Paused Subscriptions</h5>
       </div>
     </div>
-    <div class="card-body p-0">
+    <div class="card-body p-0" data-ms-pager="<%= listing_per_page %>">
       <% @paused_subscriptions.each_with_index do |subscription, index| %>
         <div class="p-3 <%= 'border-bottom' unless index == @paused_subscriptions.size - 1 %>">
           <div class="row align-items-center">

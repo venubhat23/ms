@@ -22,7 +22,7 @@ class Admin::VendorPurchasesController < Admin::ApplicationController
     )
 
     @vendors = Vendor.active.order(:name).load_async
-    @vendor_purchases = @vendor_purchases.page(params[:page]).per(20).load_async
+    @vendor_purchases = @vendor_purchases.page(params[:page]).per(listing_per_page).load_async
 
     total_count, @pending_count, @total_value, @outstanding_value = stats.value
     # Seed Kaminari's memo: the stats query already counted this same scope.
@@ -46,7 +46,7 @@ class Admin::VendorPurchasesController < Admin::ApplicationController
   end
 
   def edit
-    @vendor_purchase.vendor_purchase_items.build if @vendor_purchase.vendor_purchase_items.empty?
+    @vendor_purchase.vendor_purchase_items.build if @vendor_purchase.vendor_purchase_items.load.empty?
   end
 
   def create
@@ -230,7 +230,7 @@ class Admin::VendorPurchasesController < Admin::ApplicationController
     # Preload product category + image attachment/blob: the view renders both
     # per product row (main_image_url, category&.name) — without this it was
     # ~2 extra queries per product.
-    stock_batches_query = StockBatch.includes({ product: [:category, { image_attachment: :blob }] }, :vendor, :vendor_purchase)
+    stock_batches_query = StockBatch.eager_load({ product: [:category, { image_attachment: :blob }] }, :vendor, :vendor_purchase)
                                    .order(:batch_date, :created_at)
 
     stock_batches_query = stock_batches_query.joins(:product).where('products.name ILIKE ?', "%#{params[:search]}%") if params[:search].present?
@@ -243,13 +243,13 @@ class Admin::VendorPurchasesController < Admin::ApplicationController
     end
     # If no in_stock filter, show all batches
 
+    @vendors = Vendor.active.order(:name).load_async
     @stock_batches = stock_batches_query.to_a
 
     # Group batches by product for better organization
     @products_with_batches = @stock_batches.group_by(&:product)
 
     # Statistics
-    @vendors = Vendor.active.order(:name)
     @total_batches = @stock_batches.count
     @total_products = @products_with_batches.keys.count
     @total_stock_value = @stock_batches.sum { |batch| batch.quantity_remaining * batch.purchase_price }

@@ -65,6 +65,7 @@
   </div>
   <div class="card-body px-4 py-2">
     <% if @inventory.any? %>
+      <div data-ms-pager="<%= listing_per_page %>">
       <% @inventory.each do |product, batches| %>
         <% total_qty = batches.sum(&:quantity_remaining) %>
         <% is_low = @low_stock_product_ids.include?(product.id) %>
@@ -96,6 +97,7 @@
           </div>
         </div>
       <% end %>
+      </div>
     <% else %>
       <div class="text-center py-5">
         <i class="bi bi-box-seam text-muted" style="font-size:3rem;"></i>

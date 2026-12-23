@@ -100,7 +100,7 @@ class Admin::DeliverySettingsController < ApplicationController
   # count/average queries the view used to run into a single aggregate query.
   def load_bangalore_pincodes_index_data
     scope = DeliveryCharge.bangalore_pincodes.order(:pincode)
-    @bangalore_pincodes = scope.respond_to?(:page) ? scope.page(params[:page]).per(20) : scope
+    @bangalore_pincodes = scope.respond_to?(:page) ? scope.page(params[:page]).per(listing_per_page) : scope
     # Fire the paginated listing on its own pooled connection now so its round
     # trip overlaps with the aggregate query below instead of stacking after it.
     @bangalore_pincodes.load_async if @bangalore_pincodes.respond_to?(:load_async)

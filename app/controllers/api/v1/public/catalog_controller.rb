@@ -15,9 +15,10 @@ class Api::V1::Public::CatalogController < Api::V1::Public::BaseController
       scope = scope.where('products.name ILIKE ?', "%#{ActiveRecord::Base.sanitize_sql_like(search)}%")
     end
 
-    total = scope.count
     products = with_listing_data(scope).order(Arel.sql('products.display_order ASC NULLS LAST, products.name ASC, products.id ASC'))
-                                       .limit(per_page).offset((page - 1) * per_page)
+                                       .limit(per_page).offset((page - 1) * per_page).to_a
+    # A short first page is the whole list, no COUNT needed.
+    total = page == 1 && products.size < per_page ? products.size : scope.count
 
     render json: {
       success: true,
@@ -54,7 +55,8 @@ class Api::V1::Public::CatalogController < Api::V1::Public::BaseController
                       .select('product_id, SUM(quantity_remaining) AS total_stock').group(:product_id)
     scope.select('products.*, COALESCE(sq.total_stock, 0) AS cached_stock')
          .joins("LEFT JOIN (#{stock.to_sql}) sq ON sq.product_id = products.id")
-         .preload(:category, :product_variants, image_attachment: :blob, additional_images_attachments: :blob)
+         .eager_load(:category, image_attachment: :blob)
+         .preload(:product_variants, additional_images_attachments: :blob)
   end
 
   def product_data(product)

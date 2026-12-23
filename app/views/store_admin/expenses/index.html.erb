@@ -153,4 +153,9 @@
       </div>
     <% end %>
   </div>
+  <% if @expenses.total_pages > 1 %>
+    <div class="card-footer bg-transparent">
+      <%= paginate @expenses %>
+    </div>
+  <% end %>
 </div>

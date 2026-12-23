@@ -1,4 +1,5 @@
 class Customer::ProductsController < Customer::BaseController
+  before_action :load_layout_addresses, only: [:index, :show]
   before_action :find_product, only: [:show]
 
   def index
@@ -17,16 +18,11 @@ class Customer::ProductsController < Customer::BaseController
     end
 
     # Stock filter
+    in_stock_ids = StockBatch.where(status: 'active').where.not(product_id: nil)
+                             .group(:product_id).having('SUM(quantity_remaining) > 0').select(:product_id)
     case params[:stock_filter]
-    when 'in_stock'
-      @products = @products.joins(:stock_batches)
-                          .where(stock_batches: { status: 'active' })
-                          .group('products.id')
-                          .having('SUM(stock_batches.quantity_remaining) > 0')
-    when 'out_of_stock'
-      @products = @products.left_joins(:stock_batches)
-                          .group('products.id')
-                          .having('COALESCE(SUM(CASE WHEN stock_batches.status = ? THEN stock_batches.quantity_remaining ELSE 0 END), 0) = 0', 'active')
+    when 'in_stock' then @products = @products.where(id: in_stock_ids)
+    when 'out_of_stock' then @products = @products.where.not(id: in_stock_ids)
     end
 
     # Sort
@@ -45,10 +41,17 @@ class Customer::ProductsController < Customer::BaseController
       @products = @products.order(:name)
     end
 
+    # Same price or name: a fixed order, so no product shows on two pages.
+    @products = @products.order(:id)
+    total = @products.unscope(:includes, :order).async_count
+    # Category and main image join into the page query.
+    @products = @products.eager_load(:category, image_attachment: :blob)
+
     # load_async: the page loads on a background connection while the
     # categories query runs, and the view's .any?/.size read the loaded page
     # instead of each firing their own EXISTS/COUNT query.
     @products = @products.page(params[:page]).per(12).load_async
+    @products.instance_variable_set(:@total_count, total.value)
 
     # For filters
     @categories = Category.where(status: true).order(:name).load_async
@@ -69,6 +72,7 @@ class Customer::ProductsController < Customer::BaseController
                               .eager_load(:category, image_attachment: :blob)
                               .preload(:product_variants)
                               .limit(4)
+                              .load_async
     @related_products = Product.preload_batch_stock(@related_products)
   end
 
@@ -85,6 +89,11 @@ class Customer::ProductsController < Customer::BaseController
   end
 
   private
+
+  # The cart drawer in the layout lists these; fetched while the page loads.
+  def load_layout_addresses
+    @layout_customer_addresses = current_customer&.customer_addresses&.order(is_default: :desc, created_at: :asc)&.load_async
+  end
 
   def find_product
     # :approved_reviews/:stock_batches preloaded so average_rating (called 3x

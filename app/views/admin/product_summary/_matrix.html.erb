@@ -60,7 +60,7 @@
             <th class="num">Total</th>
           </tr>
         </thead>
-        <tbody>
+        <tbody data-ms-pager="<%= listing_per_page %>" data-ms-pager-key="data-psum-product">
           <% m[:lines].each do |line| %>
             <tr class="<%= 'psum-sub' if line[:sub] %> <%= 'psum-header' if line[:header] %>" data-psum-product="<%= line[:id].to_s[/\Ap(\d+)/, 1] %>">
               <td>
@@ -110,7 +110,7 @@
               <thead>
                 <tr><th>Product<%= " / Variant" if @unit_word == "store" %></th><th class="num">Qty</th></tr>
               </thead>
-              <tbody>
+              <tbody data-ms-pager="<%= listing_per_page %>" data-ms-pager-key="data-psum-product">
                 <% entity_lines.each do |line| %>
                   <% cell = m[:cells][[e[:id], line[:id]]] %>
                   <tr class="<%= 'psum-sub' if line[:sub] %>" data-psum-product="<%= line[:id].to_s[/\Ap(\d+)/, 1] %>">

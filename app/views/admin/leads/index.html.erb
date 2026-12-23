@@ -320,6 +320,11 @@
       </table>
     </div>
   </div>
+  <% if @leads.total_pages > 1 %>
+    <div class="card-footer bg-transparent">
+      <%= paginate @leads %>
+    </div>
+  <% end %>
 </div>
 
 <!-- Lead Details Modal -->

@@ -6,7 +6,7 @@ class Admin::OrdersController < Admin::ApplicationController
     @orders = Order.includes(:customer, :user, :booking, :order_items)
                    .recent
                    .page(params[:page])
-                   .per(20)
+                   .per(listing_per_page)
 
     if params[:search].present?
       @orders = @orders.where(
@@ -152,27 +152,27 @@ class Admin::OrdersController < Admin::ApplicationController
 
   # Status-specific collection methods
   def ordered_and_delivery_pending
-    @orders = Order.ordered_and_delivery_pending.includes(:customer).page(params[:page])
+    @orders = Order.ordered_and_delivery_pending.includes(:customer).page(params[:page]).per(listing_per_page)
     render :index
   end
 
   def processing
-    @orders = Order.processing.includes(:customer).page(params[:page])
+    @orders = Order.processing.includes(:customer).page(params[:page]).per(listing_per_page)
     render :index
   end
 
   def shipped
-    @orders = Order.shipped.includes(:customer).page(params[:page])
+    @orders = Order.shipped.includes(:customer).page(params[:page]).per(listing_per_page)
     render :index
   end
 
   def delivered
-    @orders = Order.delivered.includes(:customer).page(params[:page])
+    @orders = Order.delivered.includes(:customer).page(params[:page]).per(listing_per_page)
     render :index
   end
 
   def cancelled
-    @orders = Order.cancelled.includes(:customer).page(params[:page])
+    @orders = Order.cancelled.includes(:customer).page(params[:page]).per(listing_per_page)
     render :index
   end
 

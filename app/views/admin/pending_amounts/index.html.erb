@@ -93,15 +93,12 @@
     <div class="row g-3">
       <div class="col-md-4">
         <label class="form-label">Search Customer</label>
-        <input type="text" class="form-control" id="customerSearch" placeholder="Search by customer name...">
+        <input type="text" class="form-control" id="customerSearch" placeholder="Search by customer name..." value="<%= params[:search] %>">
       </div>
       <div class="col-md-3">
         <label class="form-label">Status</label>
         <select class="form-select status-select2" id="statusFilter">
-          <option value="">All Status</option>
-          <option value="pending">Pending</option>
-          <option value="resolved">Resolved</option>
-          <option value="cancelled">Cancelled</option>
+          <%= options_for_select([['All Status', ''], ['Pending', 'pending'], ['Resolved', 'resolved'], ['Cancelled', 'cancelled']], params[:status]) %>
         </select>
       </div>
       <div class="col-md-3">
@@ -125,7 +122,7 @@
     <div class="d-flex justify-content-between align-items-center">
       <h5 class="mb-0">Pending Amounts List</h5>
       <div class="text-muted small">
-        Showing <%= @pending_amounts.count %> entries
+        Showing <%= @pending_amounts.size %> of <%= @pending_amounts.total_count %> entries
       </div>
     </div>
   </div>
@@ -224,6 +221,11 @@
       </table>
     </div>
   </div>
+  <% if @pending_amounts.total_pages > 1 %>
+    <div class="card-footer bg-transparent">
+      <%= paginate @pending_amounts %>
+    </div>
+  <% end %>
 </div>
 
 <!-- Add Pending Amount Modal -->
@@ -375,8 +377,7 @@
 function initializeSelect2() {
   if (typeof $ !== 'undefined' && $.fn.select2) {
     // Destroy existing Select2 instances first
-    $('.customer-select2').select2('destroy');
-    $('.status-select2').select2('destroy');
+    $('.customer-select2, .status-select2').filter('.select2-hidden-accessible').select2('destroy');
 
     // Customer dropdowns in modals - with search
     $('.customer-select2').each(function() {
@@ -452,7 +453,7 @@ function closeAddPendingAmountModal() {
   if (modal) {
     // Destroy Select2 instances before closing modal
     try {
-      $('.customer-select2, .status-select2', modal).select2('destroy');
+      $('.customer-select2, .status-select2', modal).filter('.select2-hidden-accessible').select2('destroy');
     } catch (e) {
       // Ignore errors if Select2 wasn't initialized
     }
@@ -481,7 +482,7 @@ function closeEditPendingAmountModal() {
   if (modal) {
     // Destroy Select2 instances before closing modal
     try {
-      $('.customer-select2, .status-select2', modal).select2('destroy');
+      $('.customer-select2, .status-select2', modal).filter('.select2-hidden-accessible').select2('destroy');
     } catch (e) {
       // Ignore errors if Select2 wasn't initialized
     }
@@ -637,16 +638,39 @@ document.addEventListener('DOMContentLoaded', function() {
     });
   }
 
-  customerSearch.addEventListener('input', filterTable);
-  statusFilter.addEventListener('change', filterTable);
-  applyFiltersBtn.addEventListener('click', function() {
-    const monthValue = monthFilter.value;
-    if (monthValue) {
-      const [year, month] = monthValue.split('-');
-      window.location.search = `?month=${month}&year=${year}`;
-    } else {
-      window.location.search = '';
+  // The rows on screen filter as you type; Enter, Filter and (when there are
+  // more pages) the status list search every page.
+  function searchAllPages(month) {
+    const url = new URL(window.location.href);
+    const query = url.searchParams;
+    query.delete('page');
+    const set = (key, value) => value ? query.set(key, value) : query.delete(key);
+    set('search', customerSearch.value.trim());
+    set('status', statusFilter.value);
+    if (month !== undefined) {
+      const [year, number] = month.split('-');
+      set('year', year);
+      set('month', number);
     }
+    window.location.href = url;
+  }
+
+  const query = new URLSearchParams(window.location.search);
+  const morePages = <%= @pending_amounts.total_pages > 1 %> || query.has('search') || query.has('status');
+
+  customerSearch.addEventListener('input', filterTable);
+  customerSearch.addEventListener('keydown', function(e) {
+    if (e.key === 'Enter') searchAllPages();
+  });
+  const onStatusChange = function() {
+    if (morePages) searchAllPages();
+    else filterTable();
+  };
+  // Select2 announces a change through jQuery only.
+  if (typeof $ !== 'undefined') $(statusFilter).on('change', onStatusChange);
+  else statusFilter.addEventListener('change', onStatusChange);
+  applyFiltersBtn.addEventListener('click', function() {
+    searchAllPages(monthFilter.value);
   });
 
   // Close modals when clicking outside

@@ -293,7 +293,153 @@
     if (openMenu) window.bootstrap.Dropdown.getOrCreateInstance(openMenu.toggle).hide()
   })
 
+  // Lists that arrive whole get page buttons here: data-ms-pager="10" goes on
+  // the element whose children are the records. Only the display is paged, so
+  // the page's own search, sorting, totals, tick boxes and printing keep
+  // working on every record.
+  //   data-ms-pager-key="data-x"  neighbours with the same data-x count as one
+  //   data-ms-pager-head          on a child: a heading for the records below it
+  function pageButton(label, page, options) {
+    var item = document.createElement("li")
+    item.className = "page-item" + (options.active ? " active" : "") + (options.disabled ? " disabled" : "")
+    var button = document.createElement("button")
+    button.type = "button"
+    button.className = "page-link"
+    button.textContent = label
+    if (options.active) button.setAttribute("aria-current", "page")
+    if (options.disabled) button.disabled = true
+    else button.setAttribute("data-page", page)
+    item.appendChild(button)
+    return item
+  }
+
+  function setUpPager(list, index) {
+    if (list.msPager) return
+    list.msPager = true
+
+    var size = parseInt(list.getAttribute("data-ms-pager"), 10) || 10
+    var keyName = list.getAttribute("data-ms-pager-key")
+    var stateKey = "msPager" + index
+    var page = (window.history.state && window.history.state[stateKey]) || 1
+    var pages = 1
+    var lastCount = null
+    var bar = document.createElement("div")
+    bar.className = "ms-pager"
+    bar.hidden = true
+    var anchor = list.tagName === "TBODY" ? list.closest(".table-responsive, .psum-scroll, .ms-table-scroll") || list.closest("table") : list
+    anchor.parentNode.insertBefore(bar, anchor.nextSibling)
+
+    function isFilteredOut(row) {
+      return row.hidden || row.style.display === "none"
+    }
+
+    function draw() {
+      var records = []
+      var heads = []
+      Array.prototype.forEach.call(list.children, function (row) {
+        if (row.hasAttribute("data-ms-pager-head")) {
+          heads.push({ row: row, first: records.length })
+          return
+        }
+        if (isFilteredOut(row)) { row.classList.remove("ms-page-off"); return }
+        var key = keyName && row.getAttribute(keyName)
+        var last = records[records.length - 1]
+        if (key && last && last.key === key) last.rows.push(row)
+        else records.push({ key: key, rows: [row] })
+      })
+
+      // A new search or sort order starts at its first page.
+      if (lastCount !== null && (filterChanged ? lastCount !== records.length : reordered && lastCount === records.length)) page = 1
+      filterChanged = reordered = false
+      lastCount = records.length
+      pages = Math.max(1, Math.ceil(records.length / size))
+      page = Math.min(Math.max(1, page), pages)
+
+      var start = (page - 1) * size
+      var end = Math.min(start + size, records.length)
+      records.forEach(function (record, i) {
+        record.rows.forEach(function (row) { row.classList.toggle("ms-page-off", i < start || i >= end) })
+      })
+      heads.forEach(function (head, i) {
+        var next = i + 1 < heads.length ? heads[i + 1].first : records.length
+        head.row.classList.toggle("ms-page-off", next <= start || head.first >= end)
+      })
+
+      bar.hidden = pages === 1
+      if (pages === 1) return
+      bar.replaceChildren()
+      var info = document.createElement("div")
+      info.className = "ms-pager-info"
+      info.textContent = "Showing " + (start + 1) + "–" + end + " of " + records.length
+      var links = document.createElement("ul")
+      links.className = "pagination mb-0"
+      links.appendChild(pageButton("‹ Prev", page - 1, { disabled: page === 1 }))
+      for (var n = 1; n <= pages; n++) {
+        if (n === 1 || n === pages || Math.abs(n - page) <= 2) links.appendChild(pageButton(String(n), n, { active: n === page }))
+        else if (Math.abs(n - page) === 3) links.appendChild(pageButton("…", 0, { disabled: true }))
+      }
+      links.appendChild(pageButton("Next ›", page + 1, { disabled: page === pages }))
+      bar.append(info, links)
+    }
+
+    bar.addEventListener("click", function (event) {
+      var button = event.target.closest("[data-page]")
+      if (!button) return
+      page = parseInt(button.getAttribute("data-page"), 10)
+      // Kept with the page so a reload or Back returns to the same place.
+      try {
+        var state = Object.assign({}, window.history.state)
+        state[stateKey] = page
+        window.history.replaceState(state, "")
+      } catch (e) {}
+      draw()
+      if (anchor.getBoundingClientRect().top < 0) anchor.scrollIntoView({ block: "start" })
+    })
+
+    var filterChanged = false
+    var reordered = false
+    draw()
+    new MutationObserver(function (changes) {
+      var relevant = false
+      changes.forEach(function (change) {
+        if (change.type === "childList" && change.target === list) relevant = reordered = true
+        if (change.type === "attributes" && change.target.parentNode === list) relevant = filterChanged = true
+      })
+      if (relevant) draw()
+    }).observe(list, { childList: true, subtree: true, attributes: true, attributeFilter: ["style", "hidden"] })
+  }
+
+  function setUpPagers() {
+    Array.prototype.forEach.call(document.querySelectorAll("[data-ms-pager]"), setUpPager)
+  }
+
+  // Search boxes that filter the rows on screen: once a list has more pages,
+  // Enter searches all of them.
+  function setUpSearchAll() {
+    Array.prototype.forEach.call(document.querySelectorAll("input[data-ms-search-all]"), function (input) {
+      if (input.msSearchAll) return
+      input.msSearchAll = true
+
+      var url = new URL(window.location.href)
+      var searched = url.searchParams.get("search")
+      if (!searched && !document.querySelector(".main-content .pagination")) return
+      if (searched && !input.value) input.value = searched
+      input.placeholder = "Type, then Enter to search all pages"
+      input.title = input.placeholder
+      input.addEventListener("keydown", function (event) {
+        if (event.key !== "Enter") return
+        event.preventDefault()
+        url.searchParams.delete("page")
+        if (input.value.trim()) url.searchParams.set("search", input.value.trim())
+        else url.searchParams.delete("search")
+        window.location.href = url.toString()
+      })
+    })
+  }
+
   function onPageLoad() {
+    setUpPagers()
+    setUpSearchAll()
     wrapTables()
     stackTables()
     showInstallBar()

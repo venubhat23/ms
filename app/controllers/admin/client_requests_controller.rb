@@ -17,7 +17,7 @@ class Admin::ClientRequestsController < Admin::ApplicationController
 
     filters_applied = params[:status].present? || params[:priority].present? || params[:search].present?
 
-    @client_requests = @client_requests.page(params[:page]).per(20)
+    @client_requests = @client_requests.page(params[:page]).per(listing_per_page)
     # Fire the paginated listing on its own pooled connection now so its round
     # trip overlaps with the status GROUP BY below instead of stacking after it.
     @client_requests.load_async
@@ -49,22 +49,22 @@ class Admin::ClientRequestsController < Admin::ApplicationController
   end
 
   def pending
-    @client_requests = ClientRequest.includes(:resolved_by).pending.recent.page(params[:page]).per(20)
+    @client_requests = ClientRequest.includes(:resolved_by).pending.recent.page(params[:page]).per(listing_per_page)
     render :index
   end
 
   def in_progress
-    @client_requests = ClientRequest.includes(:resolved_by).in_progress.recent.page(params[:page]).per(20)
+    @client_requests = ClientRequest.includes(:resolved_by).in_progress.recent.page(params[:page]).per(listing_per_page)
     render :index
   end
 
   def resolved
-    @client_requests = ClientRequest.includes(:resolved_by).resolved.recent.page(params[:page]).per(20)
+    @client_requests = ClientRequest.includes(:resolved_by).resolved.recent.page(params[:page]).per(listing_per_page)
     render :index
   end
 
   def search
-    @client_requests = ClientRequest.includes(:resolved_by).search_requests(params[:q]).recent.page(params[:page]).per(20)
+    @client_requests = ClientRequest.includes(:resolved_by).search_requests(params[:q]).recent.page(params[:page]).per(listing_per_page)
     render :index
   end
 

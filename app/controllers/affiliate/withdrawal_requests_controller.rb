@@ -1,6 +1,6 @@
 class Affiliate::WithdrawalRequestsController < Affiliate::ApplicationController
   def index
-    @withdrawal_requests = current_affiliate.affiliate_withdrawal_requests.recent.page(params[:page]).per(20)
+    @withdrawal_requests = current_affiliate.affiliate_withdrawal_requests.recent.page(params[:page]).per(listing_per_page)
     @wallet = current_affiliate.affiliate_wallet
   end
 

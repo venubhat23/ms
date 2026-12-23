@@ -30,7 +30,9 @@ class Api::V1::Admin::BookingsController < Api::V1::Admin::BaseController
 
     page = params[:page] || 1
     per_page = params[:per_page] || 20
-    bookings = bookings.page(page).per(per_page)
+    total = bookings.unscope(:includes, :order).async_count
+    bookings = bookings.eager_load(:customer).page(page).per(per_page).load
+    bookings.instance_variable_set(:@total_count, total.value)
     # The WhatsApp thank-you text quotes the invoice number of paid bookings;
     # look those up in one query instead of one LIKE query per booking.
     Booking.preload_associated_invoices(bookings.select(&:payment_status_paid?))

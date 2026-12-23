@@ -2,7 +2,7 @@ class Admin::BookingsController < Admin::ApplicationController
   before_action :authenticate_user!
   before_action :set_booking, only: [:show, :edit, :update, :destroy, :generate_invoice, :invoice, :convert_to_order, :update_status, :cancel_order, :mark_delivered, :mark_completed, :mark_fully_paid, :payment_link, :manage_stage, :update_stage, :approve_pre_booking, :reject_pre_booking, :stage_transition, :process_stage_transition]
 
-  LIST_STATE_PARAMS = %i[page search status date_from date_to customer_id b2b booked_by affiliate_id category_id sort direction].freeze
+  LIST_STATE_PARAMS = %i[page search status period date_from date_to customer_id b2b booked_by affiliate_id category_id sort direction].freeze
 
   # Sortable index columns (header click → ?sort=key&direction=asc|desc).
   # Whitelisted so the param never reaches SQL directly. Status sorts by
@@ -39,7 +39,10 @@ class Admin::BookingsController < Admin::ApplicationController
     # franchise combination — the DB round trip is the expensive part here, not
     # the query itself, so a cached hit skips the connection entirely. Kept
     # short (1 min) since bookings are actively created/updated by staff.
-    filters_key = LIST_STATE_PARAMS.map { |p| "#{p}=#{params[p]}" }.join('&')
+    @period, @date_from, @date_to = date_filter
+    # The resolved dates are part of the key, so "Today" can't serve yesterday's
+    # list just after midnight.
+    filters_key = LIST_STATE_PARAMS.map { |p| "#{p}=#{params[p]}" }.join('&') + "&days=#{@date_from}..#{@date_to}"
     listing_cache_key = "admin_bookings/index_listing/#{franchise_scope_key}/#{filters_key}/per=#{@per_page}/gen=#{cache_gen}"
 
     # Every cache entry this action needs, in ONE Solid Cache round trip
@@ -100,9 +103,9 @@ class Admin::BookingsController < Admin::ApplicationController
       @bookings = @bookings.where(status: params[:status].split(','))
     end
 
-    if params[:date_from].present? && params[:date_to].present?
-      @bookings = @bookings.where(created_at: params[:date_from]..params[:date_to])
-    end
+    # Whole days in the app's time zone (India), both ends included.
+    @bookings = @bookings.where(created_at: @date_from.beginning_of_day..) if @date_from
+    @bookings = @bookings.where(created_at: ..@date_to.end_of_day) if @date_to
 
     if params[:customer_id].present? && params[:customer_id].strip != ''
       @bookings = @bookings.where(customer_id: params[:customer_id])
@@ -396,7 +399,7 @@ class Admin::BookingsController < Admin::ApplicationController
     # round trip per association level.
     @booking_items = @booking.booking_items
                              .eager_load(:product_variant, product: [:category, { image_attachment: :blob }, { additional_images_attachments: :blob }])
-                             .order('booking_items.id').load
+                             .order('booking_items.id').load_async
   end
 
   def edit
@@ -1080,8 +1083,27 @@ class Admin::BookingsController < Admin::ApplicationController
     }
   end
 
+  # [period, from, to] for the list's date filter. Dates without a period (old
+  # links) count as custom; either end may be left open.
+  def date_filter
+    today = Date.current
+    case params[:period]
+    when 'today' then return ['today', today, today]
+    when 'this_week' then return ['this_week', today.beginning_of_week, today.end_of_week]
+    when 'this_month' then return ['this_month', today.beginning_of_month, today.end_of_month]
+    end
+
+    from, to = %i[date_from date_to].map do |key|
+      Date.iso8601(params[key].to_s)
+    rescue Date::Error
+      nil
+    end
+    from, to = to, from if from && to && from > to
+    [('custom' if from || to), from, to]
+  end
+
   def filters_applied?
-    %i[search status date_from date_to customer_id b2b booked_by affiliate_id category_id].any? do |key|
+    %i[search status period date_from date_to customer_id b2b booked_by affiliate_id category_id].any? do |key|
       params[key].present? && params[key].to_s.strip != ''
     end
   end
@@ -1097,7 +1119,11 @@ class Admin::BookingsController < Admin::ApplicationController
   def set_booking
     # manage_stage renders the customer, delivery person and delivery
     # franchise; one JOIN instead of a round trip for each.
-    scope = action_name == 'manage_stage' ? Booking.eager_load(:customer, :delivery_person, :delivery_franchise) : Booking
+    scope = case action_name
+            when 'manage_stage' then Booking.eager_load(:customer, :delivery_person, :delivery_franchise)
+            when 'show' then Booking.eager_load(:customer, :sales_receipt)
+            else Booking
+            end
     @booking = scope.find(params[:id])
   end
 

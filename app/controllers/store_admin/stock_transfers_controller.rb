@@ -3,7 +3,7 @@ class StoreAdmin::StockTransfersController < StoreAdmin::ApplicationController
     @transfers = StockTransfer.for_store(@current_store.id)
                               .includes(:product, :product_variant, :from_store, :requested_by)
                               .order(created_at: :desc)
-                              .page(params[:page]).per(25)
+                              .page(params[:page]).per(listing_per_page)
   end
 
   def new

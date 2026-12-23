@@ -13,7 +13,7 @@ class StoreAdmin::CustomersController < StoreAdmin::ApplicationController
     end
 
     @total_count = @customers.count
-    @customers = @customers.page(params[:page]).per(25) if @customers.respond_to?(:page)
+    @customers = @customers.page(params[:page]).per(listing_per_page) if @customers.respond_to?(:page)
   end
 
   def show

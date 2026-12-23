@@ -1,0 +1,74 @@
+<%# Tick list of every sidebar item, shared by the new and edit user forms. Local: user %>
+<div class="mb-4" id="sidebarPermissions">
+  <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+    <h6 class="mb-0">Sidebar Permissions</h6>
+    <div class="form-check form-switch mb-0">
+      <input class="form-check-input" type="checkbox" role="switch" id="allPermissions">
+      <label class="form-check-label fw-bold" for="allPermissions">Enable all (<span id="permissionCount">0</span>/<%= @sidebar_options.values.sum(&:size) %>)</label>
+    </div>
+  </div>
+  <p class="text-muted mb-3">Select which sidebar items this user can see</p>
+  <% if user.persisted? && user.full_sidebar_access? %>
+    <div class="alert alert-info py-2">This login always sees the full sidebar, including items added later.</div>
+  <% end %>
+
+  <%# Sent even when nothing is ticked, so everything can be switched off. %>
+  <%= hidden_field_tag "user[sidebar_permissions][]", "", id: nil %>
+  <div class="row">
+    <% @sidebar_options.each_with_index do |(section_name, options), index| %>
+      <div class="col-lg-6 mb-4">
+        <div class="card h-100" data-permission-section>
+          <div class="card-header bg-light">
+            <div class="form-check mb-0">
+              <input class="form-check-input section-checkbox" type="checkbox" id="section_<%= index %>">
+              <label class="form-check-label fw-bold" for="section_<%= index %>"><%= section_name %></label>
+            </div>
+          </div>
+          <div class="card-body">
+            <% options.each do |option| %>
+              <div class="form-check mb-2">
+                <%= check_box_tag "user[sidebar_permissions][]", option[:key], user.has_sidebar_permission?(option[:key]),
+                    class: "form-check-input permission-checkbox", id: "permission_#{option[:key]}" %>
+                <label class="form-check-label" for="permission_<%= option[:key] %>">
+                  <%= option[:name] %>
+                  <% if option[:includes] %><small class="d-block text-muted">Also: <%= option[:includes] %></small><% end %>
+                </label>
+              </div>
+            <% end %>
+          </div>
+        </div>
+      </div>
+    <% end %>
+  </div>
+</div>
+
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+  const root = document.getElementById('sidebarPermissions');
+  const all = document.getElementById('allPermissions');
+  const boxes = [...root.querySelectorAll('.permission-checkbox')];
+  const sections = [...root.querySelectorAll('[data-permission-section]')];
+
+  function show(parent, children) {
+    const on = children.filter(box => box.checked).length;
+    parent.checked = on === children.length;
+    parent.indeterminate = on > 0 && on < children.length;
+  }
+  function refresh() {
+    sections.forEach(s => show(s.querySelector('.section-checkbox'), [...s.querySelectorAll('.permission-checkbox')]));
+    show(all, boxes);
+    document.getElementById('permissionCount').textContent = boxes.filter(box => box.checked).length;
+  }
+
+  root.addEventListener('change', function(event) {
+    if (event.target === all) {
+      boxes.forEach(box => { box.checked = all.checked; });
+    } else if (event.target.classList.contains('section-checkbox')) {
+      event.target.closest('[data-permission-section]').querySelectorAll('.permission-checkbox')
+           .forEach(box => { box.checked = event.target.checked; });
+    }
+    refresh();
+  });
+  refresh();
+});
+</script>

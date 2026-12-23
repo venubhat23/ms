@@ -3,66 +3,175 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Product labels</title>
+  <title>Product stickers</title>
   <style>
-    @page { size: A4; margin: 8mm; }
     * { box-sizing: border-box; }
-    body { margin: 0; font-family: Arial, sans-serif; color: #000; background: #eee; }
-    .bar { position: sticky; top: 0; display: flex; flex-wrap: wrap; gap: 16px; align-items: center; padding: 12px 16px; background: #fff; border-bottom: 1px solid #ccc; font-size: 14px; }
-    .bar select, .bar input[type=number] { font-size: 14px; padding: 6px; }
-    .bar input[type=number] { width: 70px; }
-    .bar button { font-size: 15px; padding: 8px 20px; border: 0; border-radius: 6px; background: #1a56db; color: #fff; cursor: pointer; }
-    .sheet { width: 194mm; margin: 16px auto; background: #fff; display: grid; grid-template-columns: repeat(var(--cols), 1fr); }
-    .label { border: 1px dashed #bbb; padding: 3mm 2mm; text-align: center; break-inside: avoid; overflow: hidden; }
-    .label svg { display: block; margin: 0 auto; max-width: 100%; }
-    .qr svg { width: var(--qr); height: var(--qr); }
-    .bars svg { height: calc(var(--qr) * .55); }
-    .name { font-weight: bold; font-size: var(--font); line-height: 1.2; margin-bottom: 1.5mm; overflow-wrap: anywhere; }
-    .info { font-size: var(--font); line-height: 1.3; overflow-wrap: anywhere; }
-    .small { --cols: 5; --qr: 20mm; --font: 8pt; }
-    .medium { --cols: 4; --qr: 28mm; --font: 9pt; }
-    .large { --cols: 3; --qr: 40mm; --font: 11pt; }
-    /* Bars need more width than a QR code to stay readable once printed. */
-    .wide.small { --cols: 4; }
-    .wide.medium { --cols: 3; }
-    .wide.large { --cols: 2; }
-    .no-price .price { display: none; }
-    .empty { padding: 40px; text-align: center; }
+    [hidden] { display: none !important; }
+    body { margin: 0; font-family: Arial, sans-serif; color: #0f172a; background: #e2e8f0; }
+    .app { display: flex; height: 100vh; }
+    .panel { width: 350px; flex: none; display: flex; flex-direction: column; background: #fff; border-right: 1px solid #cbd5e1; }
+    .panel-head { padding: 16px; color: #fff; background: linear-gradient(135deg, #4f46e5, #7c3aed); }
+    .panel-head h1 { margin: 0 0 4px; font-size: 18px; }
+    .panel-head p { margin: 0; font-size: 13px; }
+    .panel-body { flex: 1; overflow-y: auto; padding: 4px 16px 16px; }
+    .panel-foot { padding: 12px 16px; border-top: 1px solid #e2e8f0; }
+    details { border-bottom: 1px solid #e2e8f0; padding: 12px 0; }
+    summary { font-weight: bold; font-size: 14px; cursor: pointer; }
+    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; }
+    .grid label { font-size: 12px; color: #475569; }
+    .grid .full { grid-column: 1 / -1; }
+    .grid input[type=number], .grid select { display: block; width: 100%; margin-top: 4px; padding: 8px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 14px; background: #fff; color: #0f172a; }
+    .grid input[type=range] { display: block; width: 100%; margin-top: 6px; accent-color: #4f46e5; }
+    .grid .tick { display: flex; align-items: center; gap: 6px; font-size: 13px; color: #0f172a; }
+    #fields { margin-top: 10px; }
+    .btn { width: 100%; padding: 12px; border: 0; border-radius: 10px; background: #4f46e5; color: #fff; font-size: 16px; font-weight: bold; cursor: pointer; }
+    .btn:disabled { opacity: .45; cursor: not-allowed; }
+    .plain { margin-top: 8px; padding: 6px; background: none; color: #4f46e5; font-size: 13px; }
+    .hint { margin: 8px 0 0; font-size: 12px; color: #64748b; }
+    .stage { flex: 1; min-width: 0; overflow: auto; padding: 20px; }
+    .warn { margin: 0 0 14px; padding: 10px 14px; border-radius: 8px; background: #fef3c7; color: #92400e; font-size: 14px; }
+    .more { text-align: center; font-size: 14px; color: #475569; }
+    .empty { margin: auto; padding: 40px; text-align: center; }
+
+    .page { position: relative; overflow: hidden; margin: 0 auto 16px; background: #fff; color: #000; box-shadow: 0 2px 10px rgba(15, 23, 42, .2); }
+    .label { position: absolute; display: flex; gap: 1.2mm; overflow: hidden; line-height: 1.15; }
+    .sheet .label { outline: 1px dashed #cbd5e1; outline-offset: -1px; }
+    .label.boxed { border: .25mm solid #000; }
+    .label.right { flex-direction: row-reverse; }
+    .label.top { flex-direction: column; gap: .8mm; }
+    .art { flex: none; align-self: center; display: flex; align-items: center; justify-content: center; }
+    .art svg { display: block; width: 100%; height: 100%; }
+    .label.top .art { margin: 0 auto; }
+    .text { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; justify-content: center; overflow: hidden; }
+    .inner { flex: none; overflow-wrap: break-word; }
+    .bold-name .name { font-weight: bold; }
+    #measure { position: absolute; left: -10000px; top: 0; visibility: hidden; }
+
+    .loader { position: fixed; inset: 0; z-index: 10; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 22px; color: #fff; text-align: center; background: linear-gradient(135deg, #312e81, #6d28d9 60%, #be185d); }
+    .printer { position: relative; width: 150px; height: 120px; }
+    .printer .top { position: absolute; z-index: 2; left: 0; top: 0; width: 150px; height: 56px; border-radius: 14px 14px 6px 6px; background: #fff; box-shadow: 0 12px 30px rgba(0, 0, 0, .3); }
+    .printer .top::after { content: ""; position: absolute; right: 16px; top: 16px; width: 10px; height: 10px; border-radius: 50%; background: #22c55e; animation: blink .8s infinite alternate; }
+    .printer .slot { position: absolute; left: 16px; right: 16px; bottom: 8px; height: 6px; border-radius: 3px; background: #312e81; }
+    .printer .out { position: absolute; z-index: 1; left: 24px; top: 50px; width: 102px; height: 66px; overflow: hidden; }
+    .printer .strip { display: flex; gap: 6px; padding: 8px; width: 102px; height: 60px; background: #fff; border-radius: 0 0 6px 6px; animation: feed 1.3s ease-in-out infinite; }
+    .printer .strip i { flex: 1; border-radius: 4px; background: repeating-linear-gradient(90deg, #312e81 0 3px, #fff 3px 5px, #312e81 5px 6px, #fff 6px 9px); }
+    .loader b { font-size: 20px; }
+    .loader span { font-size: 14px; }
+    @keyframes feed { from { transform: translateY(-65%); } 70%, to { transform: none; } }
+    @keyframes blink { to { opacity: .25; } }
+    @media (prefers-reduced-motion: reduce) { .loader * { animation: none !important; } }
+
+    @media (max-width: 768px) {
+      .app { flex-direction: column-reverse; height: auto; }
+      .panel { width: 100%; border: 0; }
+      .panel-foot { position: sticky; bottom: 0; background: #fff; }
+      .stage { flex: none; max-height: 45vh; width: 100%; position: sticky; top: 0; z-index: 2; background: #e2e8f0; }
+      .grid input, .grid select, .lf-row input { font-size: 16px !important; }
+    }
     @media print {
-      body { background: #fff; }
-      .bar { display: none; }
-      .sheet { width: auto; margin: 0; }
+      body, .stage { background: #fff; }
+      .panel, .warn, .more, .loader, #measure { display: none !important; }
+      .app, .stage { display: block; height: auto; max-height: none; padding: 0; overflow: visible; position: static; }
+      .sheet { zoom: 1 !important; }
+      .page { margin: 0; box-shadow: none; break-after: page; break-inside: avoid; }
+      .page:last-child { break-after: auto; }
+      .sheet .label { outline: 0; }
+      * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
     }
   </style>
+  <style id="paper">@page { size: 100mm 25mm; margin: 0; }</style>
+  <%= render 'label_settings' %>
 </head>
 <body>
-  <div class="bar">
-    <strong id="total"></strong>
-    <label>Code
-      <select id="kind"><option value="qr">QR code</option><option value="bars">Barcode</option></select>
-    </label>
-    <label>Size
-      <select id="size"><option value="small">Small</option><option value="medium" selected>Medium</option><option value="large">Large</option></select>
-    </label>
-    <label>Copies of each <input type="number" id="copies" min="1" max="100" value="1"></label>
-    <label><input type="checkbox" id="price" checked> Show price</label>
-    <button type="button" id="print">Print</button>
+<% if @labels.any? %>
+  <div class="loader" id="loader" role="status">
+    <div class="printer" aria-hidden="true">
+      <div class="top"><div class="slot"></div></div>
+      <div class="out"><div class="strip"><i></i><i></i></div></div>
+    </div>
+    <div><b>Preparing your stickers…</b><br><span>Setting the size and placing the codes</span></div>
   </div>
 
-  <% if @labels.any? %>
-    <div class="sheet medium" id="sheet"></div>
-  <% else %>
-    <p class="empty">No labels to print. Go back and choose products that have a code.</p>
-  <% end %>
+  <div class="app">
+    <form class="panel" id="panel" autocomplete="off">
+      <div class="panel-head">
+        <h1>Print stickers</h1>
+        <p id="total" role="status"></p>
+      </div>
+      <div class="panel-body">
+        <details open>
+          <summary>Paper and sticker size</summary>
+          <div class="grid">
+            <label class="full">Paper
+              <select id="preset">
+                <option value="100x25x0">Sticker roll 100 × 25 mm</option>
+                <option value="50x25x0">Sticker roll 50 × 25 mm</option>
+                <option value="100x150x0">Label sheet 100 × 150 mm</option>
+                <option value="210x297x8">A4 sheet</option>
+                <option value="">My own size</option>
+              </select>
+            </label>
+            <label>Paper length (mm) <input type="number" step="any" data-set="paperW"></label>
+            <label>Paper height (mm) <input type="number" step="any" data-set="paperH"></label>
+            <label>Sticker width (mm) <input type="number" step="any" data-set="w"></label>
+            <label>Sticker height (mm) <input type="number" step="any" data-set="h"></label>
+            <label>Copies of each <input type="number" step="1" data-set="copies"></label>
+          </div>
+        </details>
+        <details open>
+          <summary>Extra fields</summary>
+          <div id="fields"></div>
+        </details>
+        <details open>
+          <summary>Code and text</summary>
+          <div class="grid">
+            <label>Code type <select data-set="kind"><option value="qr">QR code</option><option value="bars">Barcode</option></select></label>
+            <label>Code position <select data-set="layout"><option value="left">Left</option><option value="right">Right</option><option value="top">Top</option></select></label>
+            <label class="full">Code size: <output data-out="codeSize"></output> mm <input type="range" min="5" max="100" step="0.5" data-set="codeSize"></label>
+            <label class="full">Text size: <output data-out="font"></output> pt <input type="range" min="3" max="40" step="0.5" data-set="font"></label>
+            <label>Text position <select data-set="align"><option value="left">Left</option><option value="center">Middle</option><option value="right">Right</option></select></label>
+            <span></span>
+            <label class="tick"><input type="checkbox" data-set="name"> Product name</label>
+            <label class="tick"><input type="checkbox" data-set="price"> Price</label>
+            <label class="tick"><input type="checkbox" data-set="code"> Code number</label>
+            <label class="tick"><input type="checkbox" data-set="boldName"> Bold name</label>
+            <label class="tick"><input type="checkbox" data-set="border"> Border</label>
+            <label class="tick"><input type="checkbox" data-set="fit"> Shrink text to fit</label>
+          </div>
+        </details>
+        <details>
+          <summary>Spacing and printer adjustment</summary>
+          <div class="grid">
+            <label>Space inside sticker (mm) <input type="number" step="any" data-set="pad"></label>
+            <label>Paper edge (mm) <input type="number" step="any" data-set="margin"></label>
+            <label>Gap across (mm) <input type="number" step="any" data-set="gapX"></label>
+            <label>Gap down (mm) <input type="number" step="any" data-set="gapY"></label>
+            <label>Move right (mm) <input type="number" step="any" data-set="offX"></label>
+            <label>Move down (mm) <input type="number" step="any" data-set="offY"></label>
+          </div>
+          <p class="hint">If the print lands a little off the sticker, use Move right / Move down. Minus numbers move left / up.</p>
+        </details>
+      </div>
+      <div class="panel-foot">
+        <button type="submit" class="btn" id="print">Print</button>
+        <button type="button" class="btn plain" id="reset">Reset to default</button>
+        <p class="hint">In the print window pick the same paper size, Margins: None and Scale: 100%.</p>
+      </div>
+    </form>
+    <main class="stage" id="stage">
+      <p class="warn" id="warn" role="status" hidden></p>
+      <div class="sheet" id="sheet"></div>
+      <p class="more" id="more" hidden></p>
+    </main>
+  </div>
+  <div id="measure" aria-hidden="true"></div>
+<% else %>
+  <p class="empty">No stickers to print. Go back and choose products that have a code.</p>
+<% end %>
 
   <template id="labels">
     <% @labels.each do |label| %>
-      <div class="label" data-code="<%= label.code %>">
-        <div class="name"><%= [label.product.name, label.pack].compact.join(' - ') %></div>
-        <div class="qr"><%= label_qr_svg(label.code) %></div>
-        <div class="info code"><%= label.code %></div>
-        <div class="info price">Price: <%= number_to_currency(label.price, unit: '₹') %></div>
-      </div>
+      <div data-code="<%= label.code %>" data-name="<%= [label.product.name, label.pack].compact.join(' - ') %>" data-price="<%= number_to_currency(label.price, unit: '₹') %>"><%= label_qr_svg(label.code) %></div>
     <% end %>
   </template>
 
@@ -70,42 +179,213 @@
   <script>
     (function () {
       const $ = id => document.getElementById(id);
-      const sheet = $('sheet');
       const source = [...$('labels').content.children];
-      if (!sheet) { $('print').disabled = true; return; }
+      if (!source.length) return;
+
+      const L = window.LabelSettings;
+      const PREVIEW_PAGES = 20;
+      const MAX_STICKERS = 5000;
+      const MIN_FONT = 3;
+      const MM = 96 / 25.4;
+      const controls = [...document.querySelectorAll('[data-set]')];
+      let s = L.fromHash() || L.saved();
+      let stickers = [];
+      let place = { cols: 0, rows: 0, total: 0 };
 
       // Code 128 holds plain ASCII only and gets too wide to scan when long;
-      // those labels keep their QR code.
-      function withBars(label) {
-        const code = label.dataset.code;
-        const el = label.cloneNode(true);
-        if (!window.JsBarcode || !/^[\x20-\x7e]{1,40}$/.test(code)) return el;
+      // those stickers keep their QR code.
+      function barsFor(code) {
+        if (s.kind !== 'bars' || !window.JsBarcode || !/^[\x20-\x7e]{1,40}$/.test(code)) return null;
         const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
         JsBarcode(svg, code, { format: 'CODE128', height: 60, width: 2, margin: 0, marginLeft: 20, marginRight: 20, displayValue: false });
         svg.setAttribute('viewBox', `0 0 ${parseFloat(svg.getAttribute('width'))} ${parseFloat(svg.getAttribute('height'))}`);
         svg.setAttribute('preserveAspectRatio', 'none');
+        svg.removeAttribute('width');
         svg.removeAttribute('height');
-        svg.style.width = '100%';
-        const holder = el.querySelector('.qr');
-        holder.className = 'bars';
-        holder.replaceChildren(svg);
+        return svg;
+      }
+
+      function line(text, className) {
+        const el = document.createElement('div');
+        el.className = className;
+        el.textContent = text;
         return el;
       }
 
-      function draw() {
-        const copies = Math.min(100, Math.max(1, parseInt($('copies').value, 10) || 1));
-        const labels = $('kind').value === 'bars' ? source.map(withBars) : source;
-        const out = document.createDocumentFragment();
-        labels.forEach(label => { for (let i = 0; i < copies; i++) out.appendChild(label.cloneNode(true)); });
-        sheet.replaceChildren(out);
-        sheet.className = `sheet ${$('size').value}${$('kind').value === 'bars' ? ' wide' : ''}${$('price').checked ? '' : ' no-price'}`;
-        const total = labels.length * copies;
-        $('total').textContent = `${total} label${total === 1 ? '' : 's'}`;
+      function build(item) {
+        const el = document.createElement('div');
+        const bars = barsFor(item.dataset.code);
+        // Bars need the full width to scan, so they always sit on top.
+        const layout = bars ? 'top' : s.layout;
+        el.className = `label ${layout}${s.boldName ? ' bold-name' : ''}${s.border ? ' boxed' : ''}`;
+        el.style.cssText = `width:${s.w}mm;height:${s.h}mm;padding:${s.pad}mm;text-align:${s.align}`;
+
+        const art = document.createElement('div');
+        art.className = 'art';
+        const roomW = Math.max(3, s.w - 2 * s.pad);
+        const roomH = Math.max(3, s.h - 2 * s.pad);
+        if (bars) {
+          art.style.width = `${roomW}mm`;
+          art.style.height = `${Math.min(s.codeSize / 2, roomH)}mm`;
+          art.appendChild(bars);
+        } else {
+          const size = Math.min(s.codeSize, roomW, roomH);
+          art.style.width = art.style.height = `${size}mm`;
+          art.appendChild(item.querySelector('svg').cloneNode(true));
+        }
+
+        const lines = [];
+        if (s.name) lines.push(line(item.dataset.name, 'name'));
+        if (s.code) lines.push(line(item.dataset.code, 'code'));
+        if (s.price) lines.push(line(`Price: ${item.dataset.price}`, 'price'));
+        s.fields.map(L.fieldText).filter(Boolean).forEach(text => lines.push(line(text, 'extra')));
+        el.appendChild(art);
+        if (lines.length) {
+          const text = document.createElement('div');
+          text.className = 'text';
+          const inner = document.createElement('div');
+          inner.className = 'inner';
+          inner.append(...lines);
+          text.appendChild(inner);
+          el.appendChild(text);
+        }
+        return el;
       }
 
-      ['kind', 'size', 'copies', 'price'].forEach(id => $(id).addEventListener('input', draw));
-      $('print').addEventListener('click', () => window.print());
-      draw();
+      // Largest text, up to the chosen size, that stays inside the sticker.
+      function fit(el) {
+        const text = el.querySelector('.text');
+        if (!text) return true;
+        const inner = text.firstChild;
+        const fits = size => {
+          inner.style.fontSize = `${size}pt`;
+          return inner.getBoundingClientRect().height <= text.getBoundingClientRect().height - 0.5 && inner.scrollWidth <= text.clientWidth + 1;
+        };
+        if (fits(s.font)) return true;
+        if (!s.fit) return false;
+        let low = MIN_FONT;
+        let high = s.font;
+        if (!fits(low)) return false;
+        for (let i = 0; i < 6; i++) {
+          const middle = (low + high) / 2;
+          if (fits(middle)) low = middle; else high = middle;
+        }
+        // A little slack: the preview zoom and the printer round text differently.
+        fits(Math.max(MIN_FONT, low * 0.98));
+        return true;
+      }
+
+      const count = () => stickers.length * s.copies;
+      const pages = () => (place.total ? Math.ceil(count() / place.total) : 0);
+
+      function drawPages(limit) {
+        const out = document.createDocumentFragment();
+        const last = Math.min(pages(), limit);
+        for (let p = 0; p < last; p++) {
+          const page = document.createElement('div');
+          page.className = 'page';
+          // A hair shorter than the paper, so rounding never adds a blank page.
+          page.style.cssText = `width:${s.paperW}mm;height:${s.paperH - 0.1}mm`;
+          for (let slot = 0; slot < place.total; slot++) {
+            const index = p * place.total + slot;
+            if (index >= count()) break;
+            const el = stickers[Math.floor(index / s.copies)].cloneNode(true);
+            el.style.left = `${s.margin + s.offX + (slot % place.cols) * (s.w + s.gapX)}mm`;
+            el.style.top = `${s.margin + s.offY + Math.floor(slot / place.cols) * (s.h + s.gapY)}mm`;
+            page.appendChild(el);
+          }
+          out.appendChild(page);
+        }
+        $('sheet').replaceChildren(out);
+      }
+
+      function zoomPreview() {
+        const room = $('stage').clientWidth - 40;
+        $('sheet').style.zoom = Math.max(0.2, Math.min(2, room / (s.paperW * MM)));
+      }
+
+      function preview() {
+        drawPages(PREVIEW_PAGES);
+        zoomPreview();
+        $('more').hidden = pages() <= PREVIEW_PAGES;
+        $('more').textContent = `Showing the first ${PREVIEW_PAGES} of ${pages()} pages. All of them will print.`;
+      }
+
+      function draw() {
+        place = L.perPage(s);
+        stickers = source.map(build);
+        $('measure').replaceChildren(...stickers);
+        const cut = stickers.map(fit).filter(ok => !ok).length;
+        $('measure').replaceChildren();
+        $('paper').textContent = `@page { size: ${s.paperW}mm ${s.paperH}mm; margin: 0; }`;
+        preview();
+
+        const tooMany = count() > MAX_STICKERS;
+        let warning = '';
+        if (!place.total) warning = 'The sticker is bigger than the paper. Make the sticker smaller or the paper bigger.';
+        else if (tooMany) warning = `That is ${count()} stickers. Please print at most ${MAX_STICKERS} at a time.`;
+        else if (cut) warning = `The text does not fit on ${cut} sticker${cut === 1 ? '' : 's'}. Make the code smaller, remove a field, or use a bigger sticker.`;
+        $('warn').hidden = !warning;
+        $('warn').textContent = warning;
+        $('print').disabled = !place.total || tooMany;
+        $('total').textContent = `${count()} sticker${count() === 1 ? '' : 's'}, ${pages()} page${pages() === 1 ? '' : 's'}, ${place.total} on each page`;
+      }
+
+      function showControls() {
+        controls.forEach(c => {
+          const value = s[c.dataset.set];
+          if (c.type === 'checkbox') c.checked = value;
+          else if (c !== document.activeElement || c.type === 'range') c.value = value;
+        });
+        document.querySelectorAll('[data-out]').forEach(o => { o.textContent = s[o.dataset.out]; });
+        const paper = `${s.paperW}x${s.paperH}x${s.margin}`;
+        $('preset').value = [...$('preset').options].some(o => o.value === paper) ? paper : '';
+      }
+
+      let waiting;
+      function update(changes) {
+        s = L.clean({ ...s, ...changes });
+        showControls();
+        history.replaceState(null, '', location.pathname + location.search + L.toHash(s));
+        L.remember(s);
+        clearTimeout(waiting);
+        waiting = setTimeout(draw, 80);
+      }
+
+      const showFields = () => L.mountFields($('fields'), s.fields, fields => update({ fields }));
+
+      controls.forEach(c => {
+        c.addEventListener('input', () => update({ [c.dataset.set]: c.type === 'checkbox' ? c.checked : c.value }));
+        c.addEventListener('change', () => { if (c.type === 'number') c.value = s[c.dataset.set]; });
+      });
+      $('preset').addEventListener('change', () => {
+        const [paperW, paperH, margin] = $('preset').value.split('x').map(Number);
+        if (paperH) update({ paperW, paperH, margin });
+      });
+      $('reset').addEventListener('click', () => { update({ ...L.DEFAULTS, copies: s.copies, fields: s.fields }); });
+      $('panel').addEventListener('submit', e => {
+        e.preventDefault();
+        if (!$('print').disabled) window.print();
+      });
+
+      // The preview holds the first pages only; printing needs them all. This
+      // also covers Ctrl+P.
+      window.addEventListener('beforeprint', () => {
+        clearTimeout(waiting);
+        draw();
+        drawPages($('print').disabled ? PREVIEW_PAGES : Infinity);
+      });
+      window.addEventListener('afterprint', preview);
+      window.addEventListener('resize', zoomPreview);
+
+      showControls();
+      showFields();
+      // Two frames, so the loader is on screen before the work starts.
+      requestAnimationFrame(() => requestAnimationFrame(() => {
+        try { draw(); } finally {
+          $('loader').remove();
+        }
+      }));
     })();
   </script>
 </body>

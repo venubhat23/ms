@@ -177,12 +177,13 @@
                       Full Access
                     </span>
                   <% else %>
-                    <% permissions_count = user.sidebar_permissions_array.count %>
+                    <% enabled_items = @sidebar_options.values.flatten.select { |o| user.has_sidebar_permission?(o[:key]) } %>
+                    <% permissions_count = enabled_items.size %>
                     <span class="badge bg-primary-subtle text-primary"
                           data-bs-toggle="tooltip"
-                          title="<%= user.sidebar_permissions_array.join(', ') %>">
+                          title="<%= enabled_items.map { |o| o[:name] }.join(', ') %>">
                       <i class="bi bi-list-check me-1"></i>
-                      <%= permissions_count %> <%= permissions_count == 1 ? 'section' : 'sections' %>
+                      <%= permissions_count %> <%= permissions_count == 1 ? 'item' : 'items' %>
                     </span>
                   <% end %>
                 </td>

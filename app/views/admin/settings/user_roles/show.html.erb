@@ -135,7 +135,11 @@
         <h5 class="mb-0">Sidebar Permissions</h5>
       </div>
       <div class="card-body">
-        <% user_permissions = @user.sidebar_permissions_array %>
+        <% user_permissions = @sidebar_options.values.flatten.filter_map { |o| o[:key] if @user.has_sidebar_permission?(o[:key]) } %>
+
+        <% if @user.full_sidebar_access? %>
+          <div class="alert alert-info py-2">This login always sees the full sidebar, including items added later.</div>
+        <% end %>
 
         <div class="row">
           <% @sidebar_options.each do |section_name, options| %>
@@ -154,7 +158,10 @@
                     <% enabled = user_permissions.include?(option[:key]) %>
                     <div class="d-flex align-items-center mb-2">
                       <i class="bi bi-<%= enabled ? 'check-circle-fill text-success' : 'x-circle text-muted' %> me-2"></i>
-                      <span class="<%= 'text-muted' unless enabled %>"><%= option[:name] %></span>
+                      <span class="<%= 'text-muted' unless enabled %>">
+                        <%= option[:name] %>
+                        <% if option[:includes] %><small class="d-block text-muted">Also: <%= option[:includes] %></small><% end %>
+                      </span>
                     </div>
                   <% end %>
                 </div>
@@ -241,7 +248,7 @@
         <h6 class="mb-0">Permission Summary</h6>
       </div>
       <div class="card-body">
-        <% user_permissions = @user.sidebar_permissions_array %>
+        <% user_permissions = @sidebar_options.values.flatten.filter_map { |o| o[:key] if @user.has_sidebar_permission?(o[:key]) } %>
         <% total_options = @sidebar_options.values.sum(&:size) %>
         <div class="text-center">
           <h3 class="text-primary mb-1"><%= user_permissions.count %> <span class="fs-6 text-muted">/ <%= total_options %></span></h3>

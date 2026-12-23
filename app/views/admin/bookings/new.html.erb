@@ -1,7 +1,7 @@
 <%# Inline scripts here (top-level let/const / DOMContentLoaded) only work on a full page load — make Turbo do one. %>
 <% content_for :head do %><meta name="turbo-visit-control" content="reload"><% end %>
 <%# Floating Toggle Buttons %>
-<div class="position-fixed" style="top: 90px; right: 20px; z-index: 1050;">
+<div class="position-fixed booking-view-toggle" style="top: 90px; right: 20px; z-index: 1050;">
   <div class="d-flex gap-2">
     <button type="button" class="btn btn-primary btn-sm shadow-lg" id="productsViewBtn" onclick="showProductsView()" title="Products" style="display: none;">
       <i class="bi bi-grid"></i>
@@ -2571,7 +2571,7 @@ function showNotification(message, type = 'success') {
 
   const notification = document.createElement('div');
   notification.className = `alert ${colors[type]} alert-dismissible fade show position-fixed bottom-0 start-50 translate-middle-x mb-3`;
-  notification.style.cssText = 'z-index: 9999; min-width: 350px; max-width: 500px; border-radius: 12px; box-shadow: 0 8px 25px rgba(0,0,0,0.15);';
+  notification.style.cssText = 'z-index: 9999; min-width: min(350px, 92vw); max-width: 500px; border-radius: 12px; box-shadow: 0 8px 25px rgba(0,0,0,0.15);';
   notification.innerHTML = `
     <div class="d-flex align-items-center">
       <i class="bi ${icons[type]} me-2 fs-5"></i>
@@ -3167,8 +3167,22 @@ function showBookingDateAlert(message, type, icon) {
     grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
   }
 
-  .position-fixed {
+  .position-fixed:not(.w-100):not(.alert) {
     position: relative !important;
+  }
+
+  .booking-view-toggle {
+    top: 0 !important;
+    right: 0 !important;
+    margin-bottom: 0.75rem;
+  }
+
+  .booking-view-toggle .d-flex { justify-content: flex-end; }
+  .booking-view-toggle .btn { width: auto !important; }
+
+  #floatingCart {
+    min-width: 0 !important;
+    max-width: none !important;
   }
 }
 

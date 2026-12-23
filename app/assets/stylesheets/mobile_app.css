@@ -16,6 +16,100 @@ body > .dropdown-menu.ms-floating-menu {
   z-index: 2000 !important;
 }
 
+.mailing-form input {
+  min-width: 0;
+}
+
+.ms-table-scroll {
+  width: 100%;
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+/* A long account name must not push the header off the screen. */
+.header .dropdown > .btn {
+  max-width: min(320px, 45vw);
+  overflow: hidden !important;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Tablets: the side menu is hidden up to 992px, so the content uses the whole
+   width and the menu button from the phone layout opens it as a drawer. */
+@media screen and (min-width: 768.02px) and (max-width: 992px) {
+  .header .mobile-toggle {
+    display: block !important;
+    flex-shrink: 0;
+    min-width: 44px;
+    min-height: 44px;
+    margin-right: 0.5rem;
+    border: 0;
+    background: none;
+    color: #fff;
+    font-size: 1.25rem;
+  }
+
+  .header .container-fluid > .d-flex > .d-flex:not(.gap-3) {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  .main-content,
+  main.main-content,
+  div.main-content,
+  .content-wrapper,
+  #main-content {
+    left: 0 !important;
+    margin-left: 0 !important;
+  }
+
+  .main-content .container-fluid {
+    padding: 1.25rem !important;
+  }
+
+  .modern-sidebar:not(.customer-sidebar) {
+    position: fixed !important;
+    top: 70px !important;
+    left: 0 !important;
+    bottom: 0 !important;
+    width: 280px !important;
+    height: auto !important;
+    transform: translateX(-100%) !important;
+    transition: transform 0.25s ease !important;
+    overflow-y: auto !important;
+  }
+
+  .modern-sidebar:not(.customer-sidebar).show {
+    transform: translateX(0) !important;
+  }
+
+  html body .customer-sidebar {
+    top: 70px !important;
+    width: 280px !important;
+    height: calc(100vh - 70px) !important;
+    z-index: 1045 !important;
+  }
+
+  #ms-drawer-backdrop {
+    position: fixed;
+    top: 70px;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 1039;
+    background: rgba(0, 0, 0, 0.5);
+  }
+
+  .main-content .d-flex.gap-2, .main-content .d-flex.gap-3, .main-content .btn-toolbar {
+    flex-wrap: wrap;
+  }
+
+  .main-content .select2-container, .main-content .card .btn {
+    max-width: 100%;
+  }
+}
+
 @media screen and (max-width: 768px) {
   html, body {
     max-width: 100%;
@@ -49,6 +143,8 @@ body > .dropdown-menu.ms-floating-menu {
   /* Set by stackTables() in mobile_app.js: one card per table row */
   .main-content table.ms-stack-table,
   .main-content .ms-stack-table tbody,
+  .main-content .ms-stack-table tfoot,
+  .main-content .ms-stack-table tfoot th,
   .main-content .ms-stack-table tr,
   .main-content .ms-stack-table td {
     display: block;
@@ -68,6 +164,7 @@ body > .dropdown-menu.ms-floating-menu {
     background: #fff;
   }
 
+  .main-content .ms-stack-table tfoot th,
   .main-content .ms-stack-table td {
     padding: 0.4rem 0 !important;
     border: 0 !important;
@@ -77,6 +174,7 @@ body > .dropdown-menu.ms-floating-menu {
     overflow-wrap: anywhere;
   }
 
+  .main-content .ms-stack-table tfoot th::before,
   .main-content .ms-stack-table td::before {
     content: attr(data-label);
     display: block;
@@ -86,6 +184,8 @@ body > .dropdown-menu.ms-floating-menu {
     font-weight: 600;
   }
 
+  .main-content .ms-stack-table tfoot th[data-label=""]::before,
+  .main-content .ms-stack-table tfoot th.ms-stack-full::before,
   .main-content .ms-stack-table td[data-label=""]::before,
   .main-content .ms-stack-table td.ms-stack-full::before {
     display: none;
@@ -110,6 +210,7 @@ body > .dropdown-menu.ms-floating-menu {
     white-space: normal !important;
   }
 
+  .main-content .ms-stack-table tfoot th:empty,
   .main-content .ms-stack-table td:empty {
     display: none;
   }
@@ -144,6 +245,26 @@ body > .dropdown-menu.ms-floating-menu {
     padding-left: 0.5rem !important;
     padding-right: 0.5rem !important;
     min-width: 0;
+  }
+
+  /* Menu, name, cart and profile stay on one line; the name gives way first. */
+  .header .container-fluid > .d-flex,
+  .header .container-fluid > .d-flex > .d-flex {
+    flex-wrap: nowrap !important;
+  }
+
+  html body .header .container-fluid > .d-flex > .d-flex:not(.gap-3) {
+    flex: 1 1 0 !important;
+    overflow: hidden;
+  }
+
+  html body .header .brand-icon {
+    flex-shrink: 0;
+  }
+
+  html body .header .container-fluid .brand-text {
+    flex: 0 1 auto !important;
+    font-size: 1rem !important;
   }
 
   .header .gap-3 {
@@ -184,6 +305,7 @@ body > .dropdown-menu.ms-floating-menu {
   html body .customer-sidebar {
     top: 60px !important;
     width: min(280px, 85vw) !important;
+    height: calc(100vh - 60px) !important;
     height: calc(100dvh - 60px) !important;
     z-index: 1045 !important;
   }
@@ -254,6 +376,20 @@ body > .dropdown-menu.ms-floating-menu {
     overflow: hidden;
   }
 
+  /* Affiliate and franchise login boxes */
+  html body .enhanced-login-wrapper {
+    padding-left: 16px !important;
+    padding-right: 16px !important;
+  }
+
+  html body .enhanced-login-container, html body .enhanced-login-card {
+    width: 100% !important;
+    margin-left: 0 !important;
+    margin-right: 0 !important;
+    min-width: 0 !important;
+    max-width: 420px !important;
+  }
+
   .mailing {
     flex-direction: column;
     align-items: stretch !important;
@@ -267,6 +403,11 @@ body > .dropdown-menu.ms-floating-menu {
 
   .mailing-form input {
     min-width: 0;
+  }
+
+  .top-bar span {
+    white-space: normal !important;
+    text-align: center;
   }
 
   /* Rows of filters and action buttons wrap rather than overflow */
@@ -296,6 +437,11 @@ body > .dropdown-menu.ms-floating-menu {
   .select2-container {
     width: 100% !important;
     max-width: 100%;
+  }
+
+  .badge {
+    max-width: 100%;
+    white-space: normal;
   }
 
   .main-content .summary-cards, .main-content .form-grid {

@@ -914,7 +914,7 @@ document.addEventListener('DOMContentLoaded', function() {
       loadingDiv.innerHTML = '<i class="bi bi-clock-history me-2"></i>Checking for existing customers...';
 
       // Insert after contact information card
-      const contactCard = document.querySelector('.card:has([name="lead[contact_number]"])');
+      const contactCard = document.querySelector('[name="lead[contact_number]"]')?.closest('.card');
       if (contactCard) {
         contactCard.insertAdjacentElement('afterend', loadingDiv);
       }
@@ -941,7 +941,7 @@ document.addEventListener('DOMContentLoaded', function() {
       warningDiv.className = 'alert alert-warning mt-2';
 
       // Insert after contact information card
-      const contactCard = document.querySelector('.card:has([name="lead[contact_number]"])');
+      const contactCard = document.querySelector('[name="lead[contact_number]"]')?.closest('.card');
       if (contactCard) {
         contactCard.insertAdjacentElement('afterend', warningDiv);
       }

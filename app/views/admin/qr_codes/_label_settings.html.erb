@@ -1,0 +1,139 @@
+<%# Sticker settings shared by the setup popup (index) and the print screen.
+    They travel in the URL's #hash, which the browser never sends to the server.
+    Sizes and field names are remembered on this computer; field values are not,
+    so an old expiry date can't be printed by mistake. %>
+<style>
+  .lf-row { display: grid; grid-template-columns: 1.1fr 1.2fr auto; gap: 6px; margin-bottom: 8px; align-items: center; }
+  .lf-row input { width: 100%; min-width: 0; padding: 8px 10px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 14px; }
+  .lf-remove { width: 34px; height: 34px; border: 0; border-radius: 8px; background: #fee2e2; color: #b91c1c; font-size: 18px; line-height: 1; cursor: pointer; }
+  .lf-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .lf-chip { border: 1px dashed #6366f1; border-radius: 999px; background: #eef2ff; color: #4338ca; padding: 5px 12px; font-size: 13px; cursor: pointer; }
+  .lf-chip:disabled { opacity: .4; cursor: not-allowed; }
+  .lf-note { margin: 8px 0 0; font-size: 12px; color: #64748b; }
+</style>
+<script>
+window.LabelSettings = (function () {
+  const KEY = 'ms-label-settings';
+  const MAX_FIELDS = 5;
+  const DEFAULTS = {
+    paperW: 100, paperH: 25, margin: 0, gapX: 0, gapY: 0, offX: 0, offY: 0,
+    w: 50, h: 25, pad: 1.5, copies: 1,
+    kind: 'qr', layout: 'left', codeSize: 18, font: 8, align: 'left',
+    name: true, price: true, code: true, boldName: true, border: false, fit: true,
+    fields: []
+  };
+  const LIMITS = {
+    paperW: [10, 1000], paperH: [10, 1000], margin: [0, 50], gapX: [0, 50], gapY: [0, 50], offX: [-50, 50], offY: [-50, 50],
+    w: [10, 1000], h: [8, 1000], pad: [0, 20], copies: [1, 500], codeSize: [5, 200], font: [3, 60]
+  };
+  const CHOICES = { kind: ['qr', 'bars'], layout: ['left', 'right', 'top'], align: ['left', 'center', 'right'] };
+  const PRESETS = [['Mfg date', 'date'], ['Expiry date', 'date'], ['Packed on', 'date'], ['Batch no', 'text'], ['Net weight', 'text'], ['Other', 'text']];
+
+  // Anything can be in the hash or in storage, so every value is checked.
+  function clean(raw) {
+    raw = raw && typeof raw === 'object' ? raw : {};
+    const out = {};
+    Object.keys(DEFAULTS).forEach(key => {
+      const value = raw[key];
+      if (key === 'fields') {
+        out.fields = (Array.isArray(value) ? value : []).slice(0, MAX_FIELDS).map(f => ({
+          label: String((f && f.label) || '').slice(0, 40),
+          value: String((f && f.value) || '').slice(0, 80),
+          type: f && f.type === 'date' ? 'date' : 'text'
+        }));
+      } else if (LIMITS[key]) {
+        const number = parseFloat(value);
+        const [min, max] = LIMITS[key];
+        out[key] = Number.isFinite(number) ? Math.min(max, Math.max(min, number)) : DEFAULTS[key];
+        if (key === 'copies') out[key] = Math.round(out[key]);
+      } else if (CHOICES[key]) {
+        out[key] = CHOICES[key].includes(value) ? value : DEFAULTS[key];
+      } else {
+        out[key] = typeof value === 'boolean' ? value : DEFAULTS[key];
+      }
+    });
+    return out;
+  }
+
+  function saved() {
+    try { return clean(JSON.parse(localStorage.getItem(KEY))); } catch (e) { return clean({}); }
+  }
+
+  function remember(settings) {
+    const copy = { ...settings, copies: 1, fields: settings.fields.filter(f => f.label.trim()).map(f => ({ ...f, value: '' })) };
+    try { localStorage.setItem(KEY, JSON.stringify(copy)); } catch (e) { /* private window */ }
+  }
+
+  function toHash(settings) { return '#' + encodeURIComponent(JSON.stringify(settings)); }
+
+  function fromHash() {
+    try { return location.hash.length > 1 ? clean(JSON.parse(decodeURIComponent(location.hash.slice(1)))) : null; } catch (e) { return null; }
+  }
+
+  function perPage(s) {
+    const count = (space, size, gap) => Math.max(0, Math.floor((space - 2 * s.margin + gap + 0.01) / (size + gap)));
+    const cols = count(s.paperW, s.w, s.gapX);
+    const rows = count(s.paperH, s.h, s.gapY);
+    return { cols, rows, total: cols * rows };
+  }
+
+  // Rows of "name + value", at most five. Calls onChange with the new list.
+  function mountFields(box, fields, onChange) {
+    let list = fields.map(f => ({ ...f }));
+    const rows = document.createElement('div');
+    const chips = document.createElement('div');
+    chips.className = 'lf-chips';
+    const note = document.createElement('p');
+    note.className = 'lf-note';
+    box.replaceChildren(rows, chips, note);
+    const changed = () => onChange(list.map(f => ({ ...f })));
+
+    function draw(focus) {
+      rows.replaceChildren(...list.map((field, index) => {
+        const row = document.createElement('div');
+        row.className = 'lf-row';
+        const label = document.createElement('input');
+        label.type = 'text'; label.maxLength = 40; label.placeholder = 'Field name'; label.value = field.label;
+        label.setAttribute('aria-label', `Field ${index + 1} name`);
+        label.addEventListener('input', () => { field.label = label.value; changed(); });
+        const value = document.createElement('input');
+        value.type = field.type; value.maxLength = 80; value.placeholder = 'Value'; value.value = field.value;
+        value.setAttribute('aria-label', `Field ${index + 1} value`);
+        value.addEventListener('input', () => { field.value = value.value; changed(); });
+        const remove = document.createElement('button');
+        remove.type = 'button'; remove.className = 'lf-remove'; remove.textContent = '×';
+        remove.setAttribute('aria-label', `Remove field ${index + 1}`);
+        remove.addEventListener('click', () => { list.splice(index, 1); draw(); changed(); });
+        row.append(label, value, remove);
+        return row;
+      }));
+      chips.replaceChildren(...PRESETS.map(([name, type]) => {
+        const chip = document.createElement('button');
+        chip.type = 'button'; chip.className = 'lf-chip'; chip.textContent = `+ ${name}`;
+        chip.disabled = list.length >= MAX_FIELDS || (name !== 'Other' && list.some(f => f.label === name));
+        chip.addEventListener('click', () => {
+          list.push({ label: name === 'Other' ? '' : name, value: '', type });
+          draw(true); changed();
+        });
+        return chip;
+      }));
+      note.textContent = `${list.length} of ${MAX_FIELDS} fields used. The same values print on every sticker. Leave a value empty to write it by hand.`;
+      if (focus) {
+        const inputs = rows.lastChild.querySelectorAll('input');
+        (inputs[0].value ? inputs[1] : inputs[0]).focus();
+      }
+    }
+    draw();
+  }
+
+  function fieldText(field) {
+    const date = field.type === 'date' && /^(\d{4})-(\d\d)-(\d\d)$/.exec(field.value);
+    const value = date ? `${date[3]}/${date[2]}/${date[1]}` : field.value.trim();
+    const label = field.label.trim();
+    if (!label) return value;
+    return `${label}: ${value || '________'}`;
+  }
+
+  return { DEFAULTS, clean, saved, remember, toHash, fromHash, perPage, mountFields, fieldText };
+})();
+</script>

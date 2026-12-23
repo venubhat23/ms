@@ -76,10 +76,8 @@ class Admin::PosController < Admin::ApplicationController
 
   private
 
-  # Visible to anyone with the POS permission, or the Bookings permission
-  # (where the cash is collected) so existing admins see it without a role edit.
   def require_pos_permission
-    return if current_user.has_sidebar_permission?('pos') || current_user.has_sidebar_permission?('bookings')
+    return if current_user.has_sidebar_permission?('pos')
 
     redirect_to dashboard_path, alert: 'You do not have access to POS.'
   end

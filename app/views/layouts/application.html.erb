@@ -54,6 +54,16 @@
     <%= stylesheet_link_tag "sidebar_fallback", "data-turbo-track": "reload" %>
     <%= stylesheet_link_tag "layout_fix", "data-turbo-track": "reload" %>
 
+    <!-- Endless decorative animations (rotating menu icons, drifting page
+         background, shifting button colours) repainted the whole page all the
+         time: 13 frames a second while scrolling, about 60 without them.
+         Loading spinners are not listed, so they still move. -->
+    <style>
+      .nav-icon-modern .icon-bg::before, .main-content::before, .main-content::after,
+      .card.premium-card::after, .stat-card-premium::before, .stat-card-premium .stat-icon::before,
+      .btn.btn-primary, .btn.btn-success, .btn.btn-warning, .btn.btn-danger { animation: none !important; }
+    </style>
+
     <!-- ADMIN HEADER ALIGNMENT FIX -->
     <style>
       /* ADMIN HEADER PERFECT ALIGNMENT */

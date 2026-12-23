@@ -46,9 +46,12 @@
             <!-- Last Name -->
             <div class="col-md-6 mb-3">
               <%= form.label :last_name, class: "form-label" do %>
-                Last Name
+                Last Name <span class="text-danger">*</span>
               <% end %>
-              <%= form.text_field :last_name, class: "form-control", placeholder: "Enter last name" %>
+              <%= form.text_field :last_name, class: "form-control", placeholder: "Enter last name", required: true %>
+              <div class="invalid-feedback">
+                Please provide a last name.
+              </div>
             </div>
           </div>
 
@@ -119,43 +122,7 @@
             </div>
           </div>
 
-          <!-- Sidebar Permissions -->
-          <div class="mb-4">
-            <h6 class="mb-3">Sidebar Permissions</h6>
-            <p class="text-muted mb-3">Select which sidebar sections this user can access</p>
-
-            <div class="row">
-              <% @sidebar_options.each_with_index do |(section_name, options), section_index| %>
-                <div class="col-lg-6 mb-4">
-                  <div class="card h-100">
-                    <div class="card-header bg-light">
-                      <div class="form-check">
-                        <input class="form-check-input section-checkbox" type="checkbox"
-                               id="section_<%= section_index %>"
-                               data-section="<%= section_index %>">
-                        <label class="form-check-label fw-bold" for="section_<%= section_index %>">
-                          <%= section_name %>
-                        </label>
-                      </div>
-                    </div>
-                    <div class="card-body">
-                      <% options.each do |option| %>
-                        <div class="form-check mb-2">
-                          <%= check_box_tag "user[sidebar_permissions][]", option[:key], false,
-                              class: "form-check-input permission-checkbox",
-                              id: "permission_#{option[:key]}",
-                              data: { section: section_index } %>
-                          <label class="form-check-label" for="permission_<%= option[:key] %>">
-                            <%= option[:name] %>
-                          </label>
-                        </div>
-                      <% end %>
-                    </div>
-                  </div>
-                </div>
-              <% end %>
-            </div>
-          </div>
+          <%= render "sidebar_permissions", user: @user %>
 
           <!-- Submit Buttons -->
           <div class="d-flex gap-2 justify-content-end">
@@ -201,13 +168,6 @@
   </div>
 </div>
 
-<style>
-.permission-checkbox:indeterminate {
-  background-color: #6c757d;
-  border-color: #6c757d;
-}
-</style>
-
 <script>
 document.addEventListener('DOMContentLoaded', function() {
   // Form validation
@@ -239,36 +199,5 @@ document.addEventListener('DOMContentLoaded', function() {
     passwordConfirmation.addEventListener('input', validatePasswordMatch);
   }
 
-  // Section checkbox functionality
-  document.querySelectorAll('.section-checkbox').forEach(function(sectionCheckbox) {
-    const sectionIndex = sectionCheckbox.dataset.section;
-    const permissionCheckboxes = document.querySelectorAll(`input[data-section="${sectionIndex}"].permission-checkbox`);
-
-    sectionCheckbox.addEventListener('change', function() {
-      permissionCheckboxes.forEach(function(checkbox) {
-        checkbox.checked = sectionCheckbox.checked;
-      });
-    });
-
-    // Update section checkbox based on permission checkboxes
-    function updateSectionCheckbox() {
-      const checkedPermissions = Array.from(permissionCheckboxes).filter(cb => cb.checked);
-
-      if (checkedPermissions.length === 0) {
-        sectionCheckbox.checked = false;
-        sectionCheckbox.indeterminate = false;
-      } else if (checkedPermissions.length === permissionCheckboxes.length) {
-        sectionCheckbox.checked = true;
-        sectionCheckbox.indeterminate = false;
-      } else {
-        sectionCheckbox.checked = false;
-        sectionCheckbox.indeterminate = true;
-      }
-    }
-
-    permissionCheckboxes.forEach(function(checkbox) {
-      checkbox.addEventListener('change', updateSectionCheckbox);
-    });
-  });
 });
 </script>

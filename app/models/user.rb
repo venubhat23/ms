@@ -196,17 +196,33 @@ class User < ApplicationRecord
     end
   end
 
-  def has_sidebar_permission?(permission_key)
-    # Super admin (admin@dhanvantri-naturals.com) has access to everything
-    return true if email == 'admin@dhanvantri-naturals.com'
+  # Main admin logins: always the whole sidebar, including items added later.
+  MAIN_ADMIN_EMAILS = %w[admin@dhanvantri-naturals.com admin@maralisanthe.com].freeze
 
-    # Only give full access to users with 'super_admin' role, not all admin user types
-    return true if role_name == 'super_admin' || (role.present? && role.name == 'super_admin')
+  # Items that got their own permission after users were set up. Until such a
+  # user is saved again in User Roles, any of these permissions shows the item.
+  SIDEBAR_FALLBACKS = {
+    'product_analysis' => %w[products],
+    'qr_codes' => %w[products],
+    'accounts' => %w[reports bookings invoices],
+    'pos' => %w[bookings],
+    'delivery_settings' => %w[delivery_people]
+  }.freeze
+
+  # Not every admin user type: only the main admins and the super_admin role.
+  def full_sidebar_access?
+    MAIN_ADMIN_EMAILS.include?(email) || role_name == 'super_admin'
+  end
+
+  def has_sidebar_permission?(permission_key)
+    return true if full_sidebar_access?
 
     # Check CRUD permissions - user needs 'view' permission for sidebar access
     permissions = sidebar_permissions_hash
     permission_data = permissions[permission_key.to_s]
-    return false if permission_data.nil?
+    if permission_data.nil?
+      return SIDEBAR_FALLBACKS.fetch(permission_key.to_s, []).any? { |key| permissions.dig(key, 'view') == true }
+    end
 
     # Check if user has view permission for this module
     permission_data['view'] == true

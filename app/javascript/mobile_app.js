@@ -2,6 +2,7 @@
 // the standalone pages that have no importmap: logins, themes, checkout.
 (function () {
   var PHONE_WIDTH = 768
+  var TABLET_WIDTH = 992
   var DISMISS_KEY = "ms-install-dismissed"
   var installPrompt = null
 
@@ -9,6 +10,54 @@
     window.addEventListener("load", function () {
       navigator.serviceWorker.register("/service-worker").catch(function () {})
     })
+  }
+
+  // Older browsers. Safari before 16.4 can't read the importmap that loads the
+  // menu search and table sorting, so it gets the standard shim for it.
+  var supportsImportMaps = window.HTMLScriptElement && HTMLScriptElement.supports && HTMLScriptElement.supports("importmap")
+  if (!supportsImportMaps && document.querySelector('script[type="importmap"]')) {
+    var shim = document.createElement("script")
+    shim.src = "https://cdn.jsdelivr.net/npm/es-module-shims@1.10.0/dist/es-module-shims.js"
+    document.head.appendChild(shim)
+  }
+
+  if (!Element.prototype.replaceChildren) {
+    var replaceChildren = function () {
+      while (this.firstChild) this.removeChild(this.firstChild)
+      this.append.apply(this, arguments)
+    }
+    Element.prototype.replaceChildren = replaceChildren
+    DocumentFragment.prototype.replaceChildren = replaceChildren
+  }
+
+  if (!String.prototype.replaceAll) {
+    String.prototype.replaceAll = function (find, value) {
+      return find instanceof RegExp ? this.replace(find, value) : this.split(find).join(value)
+    }
+  }
+
+  // "Copy" buttons: missing in older and in-app browsers.
+  if (!navigator.clipboard) {
+    try {
+      Object.defineProperty(navigator, "clipboard", {
+        configurable: true,
+        value: {
+          writeText: function (text) {
+            var box = document.createElement("textarea")
+            box.value = text
+            box.setAttribute("readonly", "")
+            box.style.cssText = "position:fixed;top:0;left:0;opacity:0"
+            document.body.appendChild(box)
+            box.select()
+            box.setSelectionRange(0, box.value.length)
+            var copied = false
+            try { copied = document.execCommand("copy") } catch (e) {}
+            box.remove()
+            return copied ? Promise.resolve() : Promise.reject(new Error("Copy is not supported"))
+          }
+        }
+      })
+    } catch (e) {}
   }
 
   function installDismissed() {
@@ -62,7 +111,7 @@
   // Any table not already inside a scroller gets one, so a wide table scrolls
   // inside itself instead of pushing the whole page sideways.
   function wrapTables() {
-    if (window.innerWidth > PHONE_WIDTH) return
+    if (window.innerWidth > TABLET_WIDTH) return
 
     document.querySelectorAll("table").forEach(function (table) {
       if (table.parentElement.closest("table, .table-responsive, .ms-table-scroll")) return
@@ -96,6 +145,15 @@
           else cell.setAttribute("data-label", headings[index] || "")
         })
       })
+      // Totals: "Total" often spans several columns, so count columns, not cells.
+      table.querySelectorAll("tfoot tr").forEach(function (row) {
+        var column = 0
+        Array.prototype.forEach.call(row.children, function (cell) {
+          if (cell.colSpan > 1) cell.classList.add("ms-stack-full")
+          else cell.setAttribute("data-label", headings[column] || "")
+          column += cell.colSpan
+        })
+      })
     })
   }
 
@@ -122,6 +180,11 @@
     } else if (event.target.id === "ms-drawer-backdrop" || event.target.closest("#sidebar a[href]:not([data-bs-toggle])")) {
       setDrawer(false)
     }
+  })
+
+  // Turning a tablet sideways brings the normal menu back.
+  window.addEventListener("resize", function () {
+    if (window.innerWidth > TABLET_WIDTH) setDrawer(false)
   })
 
   // Close before Turbo snapshots the page so Back doesn't restore an open drawer.

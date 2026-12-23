@@ -62,7 +62,7 @@
   let openCount = 0;
 
   function loadScript(file) {
-    scripts[file] ||= new Promise((resolve, reject) => {
+    scripts[file] = scripts[file] || new Promise((resolve, reject) => {
       const el = document.createElement('script');
       el.src = ASSETS + file;
       el.onload = resolve;

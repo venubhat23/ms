@@ -2,15 +2,15 @@
   <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
     <div>
       <h4 class="fw-bold mb-0"><i class="bi bi-qr-code me-2"></i>QR Codes &amp; Labels</h4>
-      <small class="text-muted">Tick the products you want, print the labels and stick them on the packs.</small>
+      <small class="text-muted">Click up to <%= Admin::QrCodesController::MAX_PICKS %> products at a time, print the labels and stick them on the packs.</small>
     </div>
     <div class="d-flex flex-wrap gap-2">
       <button type="button" class="btn btn-primary" id="printSelected" disabled>
-        <i class="bi bi-printer me-1"></i>Print selected (<span id="selectedCount">0</span>)
+        <i class="bi bi-printer me-1"></i>Print selected (<span id="selectedCount">0</span>/<%= Admin::QrCodesController::MAX_PICKS %>)
       </button>
-      <%= link_to admin_print_qr_codes_path, class: "btn btn-outline-primary", target: "_blank", rel: "noopener" do %>
+      <button type="button" class="btn btn-outline-primary" id="printAll" <%= 'disabled' if @labels.none?(&:code) %>>
         <i class="bi bi-printer me-1"></i>Print all
-      <% end %>
+      </button>
     </div>
   </div>
 
@@ -28,11 +28,13 @@
     </div>
   </div>
 
+  <p class="alert alert-warning py-2 px-4 shadow position-fixed bottom-0 start-50 translate-middle-x" style="z-index: 1040;" id="pickLimit" role="status" hidden>You can select <%= Admin::QrCodesController::MAX_PICKS %> products at a time. Print these first, or unselect one.</p>
+
   <div class="table-responsive">
     <table class="table table-hover align-middle">
       <thead>
         <tr>
-          <th style="width: 40px;"><input type="checkbox" class="form-check-input" id="selectAll" aria-label="Select all products shown"></th>
+          <th style="width: 40px;"><input type="checkbox" class="form-check-input" id="selectAll" aria-label="Clear the selection, or select the first products shown" title="Clear, or pick the first <%= Admin::QrCodesController::MAX_PICKS %>"></th>
           <th style="width: 90px;">QR code</th>
           <th>Product</th>
           <th>Pack</th>
@@ -78,9 +80,13 @@
 </div>
 
 <%= render 'admin/products/barcode_modal' %>
+<%= render 'label_settings' %>
+<%= render 'setup_modal' %>
 
 <style>
   .qr-thumb svg { display: block; width: 64px; height: 64px; }
+  #labelRows tr { cursor: pointer; }
+  #labelRows tr.is-picked > td { --bs-table-bg: #e0e7ff; --bs-table-hover-bg: #c7d2fe; background-color: #e0e7ff; }
 </style>
 
 <script>
@@ -91,17 +97,20 @@
   const selectAll = document.getElementById('selectAll');
   const printBtn = document.getElementById('printSelected');
   const box = row => row.querySelector('[data-pick]');
+  const MAX_PICKS = <%= Admin::QrCodesController::MAX_PICKS %>;
+  const limitNote = document.getElementById('pickLimit');
+  const picked = () => rows.filter(r => box(r).checked);
   const pickable = () => rows.filter(r => !r.hidden && !box(r).disabled);
 
   function refresh() {
     // Products ticked before a search stay selected while they are filtered out.
-    const count = rows.filter(r => box(r).checked).length;
+    const count = picked().length;
+    if (count < MAX_PICKS) limitNote.hidden = true;
+    rows.forEach(r => r.classList.toggle('is-picked', box(r).checked));
     document.getElementById('selectedCount').textContent = count;
     printBtn.disabled = count === 0;
-    const shown = pickable();
-    const ticked = shown.filter(r => box(r).checked).length;
-    selectAll.checked = shown.length > 0 && ticked === shown.length;
-    selectAll.indeterminate = ticked > 0 && ticked < shown.length;
+    selectAll.checked = count === MAX_PICKS;
+    selectAll.indeterminate = count > 0 && count < MAX_PICKS;
   }
 
   function filter() {
@@ -115,15 +124,36 @@
 
   search.addEventListener('input', filter);
   category.addEventListener('change', filter);
-  document.getElementById('labelRows').addEventListener('change', refresh);
+  // One more than the limit is unticked again, with a note saying why.
+  function limit(row) {
+    if (picked().length > MAX_PICKS) {
+      box(row).checked = false;
+      limitNote.hidden = false;
+    }
+    refresh();
+  }
+  document.getElementById('labelRows').addEventListener('change', e => limit(e.target.closest('tr')));
   selectAll.addEventListener('change', () => {
-    const on = selectAll.checked;
-    pickable().forEach(r => { box(r).checked = on; });
+    const none = picked().length === 0;
+    rows.forEach(r => { box(r).checked = false; });
+    if (none) pickable().slice(0, MAX_PICKS).forEach(r => { box(r).checked = true; });
     refresh();
   });
   printBtn.addEventListener('click', () => {
     const keys = rows.filter(r => box(r).checked).map(r => box(r).value);
-    window.open(`<%= admin_print_qr_codes_path %>?items=${keys.join(',')}`, '_blank', 'noopener');
+    openLabelSetup(keys, keys.length);
+  });
+  document.getElementById('printAll').addEventListener('click', () => {
+    openLabelSetup(null, rows.filter(r => !box(r).disabled).length);
+  });
+
+  // The whole row picks the product; one without a code opens "Add code".
+  document.getElementById('labelRows').addEventListener('click', e => {
+    const row = e.target.closest('tr');
+    if (!row || e.target.closest('button, a, input') || String(window.getSelection())) return;
+    if (box(row).disabled) { row.querySelector('[data-barcode-url]').click(); return; }
+    box(row).checked = !box(row).checked;
+    limit(row);
   });
 
   // Show new codes once the popup is closed.

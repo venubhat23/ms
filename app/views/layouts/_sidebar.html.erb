@@ -469,9 +469,7 @@
     </div>
 
     <!-- Product Analysis -->
-    <%# Shown when granted in User Roles; roles saved before this page existed fall back to the Products permission. %>
-    <% pa_perm = current_user.sidebar_permissions_hash['product_analysis'] rescue nil %>
-    <% if current_user.has_sidebar_permission?('product_analysis') || (pa_perm.nil? && current_user.has_sidebar_permission?('products')) %>
+    <% if current_user.has_sidebar_permission?('product_analysis') %>
     <div class="nav-section">
       <div class="nav-section-title">Product Analysis</div>
       <ul class="nav-menu">
@@ -1065,7 +1063,7 @@
         <% end %>
 
         <!-- Delivery Settings (also shown to anyone with Delivery People access) -->
-        <% if current_user.has_sidebar_permission?('delivery_settings') || current_user.has_sidebar_permission?('delivery_people') %>
+        <% if current_user.has_sidebar_permission?('delivery_settings') %>
         <li class="nav-item">
           <%= link_to admin_delivery_settings_path, class: "nav-link-modern #{'active' if request.path.include?('/admin/delivery_settings')}" do %>
             <div class="nav-icon-modern">
@@ -1154,7 +1152,7 @@
     <% end %>
 
     <!-- Accounts & Returns Section (one main menu + submenu) -->
-    <% if current_user.has_sidebar_permission?('reports') || current_user.has_sidebar_permission?('bookings') || current_user.has_sidebar_permission?('invoices') %>
+    <% if current_user.has_sidebar_permission?('accounts') %>
     <% acc_menu_open = %w[/admin/credit_notes /admin/debit_notes /admin/manual_journals /admin/balance_sheet /admin/sales_receipts /admin/purchase_receipts /admin/ledger_accounts /admin/reports/gstr1].any? { |p| request.path.start_with?(p) } %>
     <div class="nav-section">
       <div class="nav-section-title">Accounts</div>
@@ -1391,7 +1389,7 @@
 
     <!-- POS: cash collected per shop / cash in hand / bank deposits.
          Shown with the POS permission, or with Bookings (where the cash is taken). -->
-    <% if current_user.has_sidebar_permission?('pos') || current_user.has_sidebar_permission?('bookings') %>
+    <% if current_user.has_sidebar_permission?('pos') %>
     <div class="nav-section">
       <div class="nav-section-title">POS</div>
       <ul class="nav-menu">

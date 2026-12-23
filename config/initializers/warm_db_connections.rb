@@ -68,6 +68,17 @@ if defined?(Rails::Server)
     end
   end
 
+  # Drawing a QR code takes ~5ms, so the first label page after a deploy would
+  # spend ~0.3s on them.
+  warm_label_qr_codes = lambda do
+    Rails.application.executor.wrap do
+      codes = Product.active.where.not(barcode: [nil, '']).pluck(:barcode) + ProductVariant.where.not(barcode: [nil, '']).pluck(:barcode)
+      codes.uniq.first(500).each { |code| ApplicationController.helpers.label_qr_svg(code) }
+    end
+  rescue => e
+    Rails.logger.warn("[warm_label_qr_codes] #{e.class}: #{e.message}")
+  end
+
   keep_home_page_warm = lambda do
     Rails.application.executor.wrap { HomeController.warm_payload }
   rescue => e
@@ -78,6 +89,7 @@ if defined?(Rails::Server)
     Thread.new do
       warm_db_connection_pools.call
       warm_public_pages.call
+      warm_label_qr_codes.call
     end
 
     # Re-warm well inside whatever idle window drops a connection, so the

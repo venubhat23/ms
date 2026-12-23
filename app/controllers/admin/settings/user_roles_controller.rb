@@ -6,6 +6,7 @@ class Admin::Settings::UserRolesController < Admin::Settings::BaseController
     @users = User.includes(:role).where(user_type: ['admin', 'agent']).order(:created_at)
     @users = @users.where("first_name ILIKE ? OR last_name ILIKE ? OR email ILIKE ?", "%#{params[:search]}%", "%#{params[:search]}%", "%#{params[:search]}%") if params[:search].present?
     @users = paginate_records(@users)
+    @sidebar_options = get_sidebar_options
   end
 
   def show
@@ -139,30 +140,28 @@ class Admin::Settings::UserRolesController < Admin::Settings::BaseController
       # Clear the crud_permissions field to avoid confusion
       permitted_params[:crud_permissions] = nil
     elsif permitted_params[:sidebar_permissions].present?
-      # Convert array to CRUD permissions format for proper sidebar access
-      permissions_array = permitted_params[:sidebar_permissions].compact_blank
-      crud_data = {}
-
-      permissions_array.each do |permission_key|
-        crud_data[permission_key] = {
-          'view' => true,
-          'create' => true,
-          'edit' => true,
-          'delete' => true
-        }
-      end
-
-      permitted_params[:sidebar_permissions] = crud_data.to_json
+      # Every item is stored, unticked ones as off: an item with no entry at
+      # all falls back to related permissions (User::SIDEBAR_FALLBACKS).
+      ticked = permitted_params[:sidebar_permissions].compact_blank
+      keys = get_sidebar_options.values.flatten.map { |option| option[:key] }
+      permitted_params[:sidebar_permissions] = keys.index_with do |key|
+        %w[view create edit delete].index_with { ticked.include?(key) }
+      end.to_json
     end
 
     permitted_params
   end
 
+  # Every item of layouts/_sidebar, in the same order and with the same names.
+  # Add new sidebar links here too, or nobody can be given access to them.
   def get_sidebar_options
     {
       'Main Menu' => [
         { key: 'dashboard', name: 'Dashboard' },
         { key: 'pricing', name: 'Pricing' }
+      ],
+      'Product Analysis' => [
+        { key: 'product_analysis', name: 'Product Analysis' }
       ],
       'Sales' => [
         { key: 'bookings', name: 'Bookings' },
@@ -187,18 +186,18 @@ class Admin::Settings::UserRolesController < Admin::Settings::BaseController
       ],
       'Inventory' => [
         { key: 'vendors', name: 'Vendors' },
-        { key: 'vendor_purchases', name: 'Vendor Purchase' }
+        { key: 'vendor_purchases', name: 'Vendor Purchase', includes: 'Batch Inventory' }
       ],
       'Master Data' => [
         { key: 'customers', name: 'Customers' },
-        { key: 'referrals', name: 'Referrals' },
+        { key: 'referrals', name: 'Referrals', includes: 'Affiliate Referrals, Analytics' },
         { key: 'categories', name: 'Categories' },
-        { key: 'products', name: 'Products (incl. Product Summary, Product Split)' },
-        { key: 'qr_codes', name: 'QR Codes' },
+        { key: 'products', name: 'Products', includes: 'Product Summary, Product Split' },
+        { key: 'qr_codes', name: 'QR Codes & Labels' },
         { key: 'coupons', name: 'Coupons' },
         { key: 'customer_wallets', name: 'Customer Wallets' },
-        { key: 'franchises', name: 'Franchise (incl. Withdrawals, Stock Requests, Return)' },
-        { key: 'affiliates', name: 'Affiliate (incl. Withdrawals)' }
+        { key: 'franchises', name: 'Franchise', includes: 'Franchise Withdrawals, Franchise Stock Requests, Franchise Return' },
+        { key: 'affiliates', name: 'Affiliate', includes: 'Affiliate Withdrawals' }
       ],
       'Delivery Management' => [
         { key: 'delivery_people', name: 'Delivery People' },
@@ -207,16 +206,17 @@ class Admin::Settings::UserRolesController < Admin::Settings::BaseController
       'Import & Export' => [
         { key: 'imports', name: 'Import Data' }
       ],
-      'Product Analysis' => [
-        { key: 'product_analysis', name: 'Product Analysis' }
-      ],
       'Store Analytics' => [
         { key: 'store_analytics_comparison', name: 'Comparison' },
         { key: 'store_analytics_top_products', name: 'Top Products' },
         { key: 'store_analytics_peak_hours', name: 'Peak Hours' }
       ],
+      'Accounts' => [
+        { key: 'accounts', name: 'Accounts & Returns',
+          includes: 'Credit Notes, Debit Notes, Manual Journals, Balance Sheet, Sales Receipts, Purchase Receipts, Ledger Accounts, GSTR-1' }
+      ],
       'Reports' => [
-        { key: 'reports', name: 'Enhanced Sales Report' },
+        { key: 'reports', name: 'Enhanced Sales Report', includes: 'Product Sales Report, Customer Booking Report' },
         { key: 'profit_loss', name: 'Profit & Loss' }
       ],
       'Settings & Configuration' => [
@@ -225,11 +225,11 @@ class Admin::Settings::UserRolesController < Admin::Settings::BaseController
         { key: 'banners', name: 'Banners' },
         { key: 'client_requests', name: 'Client Requests' }
       ],
+      'POS' => [
+        { key: 'pos', name: 'POS Cash', includes: 'Bank Deposits' }
+      ],
       'Website Traffic' => [
         { key: 'traffic_analytics', name: 'Views & Traffic' }
-      ],
-      'POS' => [
-        { key: 'pos', name: 'POS Cash & Bank Deposits' }
       ]
     }
   end

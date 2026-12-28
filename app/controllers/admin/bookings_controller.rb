@@ -69,8 +69,10 @@ class Admin::BookingsController < Admin::ApplicationController
     # (item count), which reads the booking_items_count counter cache instead of
     # preloading every item row for every booking on the page.
     # delivery_person avoids N+1 when booking.delivery_person.full_name is rendered
-    listing_includes = [:customer, { user: :franchise }, :store, :booking_invoices, :delivery_person, :delivery_franchise]
-    listing_includes << :franchise unless current_user.franchise?
+    # One-row associations join into the listing query; each preload would be a
+    # further round trip to the remote DB.
+    listing_joins = [:customer, :store, :delivery_person, :delivery_franchise]
+    listing_joins << :franchise unless current_user.franchise?
 
     @sort = SORTABLE_COLUMNS.key?(params[:sort]) ? params[:sort] : nil
     @direction = params[:direction] == 'asc' ? 'asc' : 'desc'
@@ -80,7 +82,7 @@ class Admin::BookingsController < Admin::ApplicationController
                       base_scope.recent
                     end
 
-    @bookings = ordered_scope.includes(*listing_includes)
+    @bookings = ordered_scope.eager_load(*listing_joins).preload(:booking_invoices, user: :franchise)
 
     if params[:search].present?
       # ILIKE so "pooja" finds "Pooja"; also match the linked customer's name and
@@ -129,12 +131,13 @@ class Admin::BookingsController < Admin::ApplicationController
       @bookings = @bookings.where(id: BookingItem.joins(:product).where(products: { category_id: params[:category_id] }).select(:booking_id))
     end
 
-    @categories = cached[filter_keys[:categories]] || Rails.cache.fetch(filter_keys[:categories], expires_in: 5.minutes) do
-      Category.where(status: true).order(:display_order, :name).to_a
-    end
-    @affiliates = cached[filter_keys[:affiliates]] || Rails.cache.fetch(filter_keys[:affiliates], expires_in: 5.minutes) do
-      Affiliate.where(status: true).order(:first_name, :last_name).to_a
-    end
+    # Dropdown lists missing from the cache are fetched side by side.
+    filter_queries = {
+      categories: Category.where(status: true).order(:display_order, :name),
+      affiliates: Affiliate.where(status: true).order(:first_name, :last_name),
+      customers: Customer.select(:id, :first_name, :middle_name, :last_name, :email, :mobile).order(:first_name, :last_name)
+    }
+    filter_queries.each { |name, query| query.load_async unless cached[filter_keys[name]] }
 
     cached_listing = cached[listing_cache_key]
 
@@ -142,6 +145,13 @@ class Admin::BookingsController < Admin::ApplicationController
     # Kick off the listing query on its own pooled connection now, before we
     # block on the status_counts promise below, so both round trips overlap.
     @bookings.load_async unless cached_listing
+
+    @categories = cached[filter_keys[:categories]] || Rails.cache.fetch(filter_keys[:categories], expires_in: 5.minutes) do
+      filter_queries[:categories].to_a
+    end
+    @affiliates = cached[filter_keys[:affiliates]] || Rails.cache.fetch(filter_keys[:affiliates], expires_in: 5.minutes) do
+      filter_queries[:affiliates].to_a
+    end
 
     @status_counts = status_counts_cached || begin
       value = status_counts_promise.value
@@ -191,8 +201,7 @@ class Admin::BookingsController < Admin::ApplicationController
     end
 
     @customers = cached[filter_keys[:customers]] || Rails.cache.fetch(filter_keys[:customers], expires_in: 2.minutes) do
-      Customer.select(:id, :first_name, :middle_name, :last_name, :email, :mobile)
-              .order(:first_name, :last_name).to_a
+      filter_queries[:customers].to_a
     end
   end
 
@@ -1134,7 +1143,11 @@ class Admin::BookingsController < Admin::ApplicationController
     # is in flight — each is a separate round trip to the remote DB.
     @customers = Customer.select(:id, :first_name, :middle_name, :last_name, :email, :mobile)
                         .order(:first_name, :last_name).load_async
-    @categories = Category.where(status: true).order(:display_order, :name).load_async
+    categories = Category.order(:display_order, :name).load_async
+    variants = ProductVariant.where(product_id: Product.active.select(:id)).order(:id).load_async
+    attachments = ActiveStorage::Attachment.eager_load(:blob)
+                                           .where(record_type: 'Product', name: %w[image additional_images], record_id: Product.active.select(:id))
+                                           .order(:id).load_async
     @stores = Store.active.order(:name).load_async
 
     # Stock shown here is every active batch for the product, regardless of
@@ -1143,18 +1156,17 @@ class Admin::BookingsController < Admin::ApplicationController
     # with the rest of the admin panel when a product's only stock happens to
     # be assigned to a store rather than the central (store_id IS NULL) pool.
     #
-    # Stock is a correlated subquery (served by the partial index
-    # index_stock_batches_active_on_product_and_store) rather than a
-    # JOIN + GROUP BY, so category, variants and image can be eager_loaded
-    # into this same single query instead of one preload round trip each.
+    # Categories, variants and images come from the parallel queries above, not
+    # a JOIN: a JOIN repeats every product row (long description included) once
+    # per variant. The two long columns this screen never shows are left out.
     stock_sql = "COALESCE((SELECT SUM(sb.quantity_remaining) FROM stock_batches sb " \
                 "WHERE sb.product_id = products.id AND sb.status = 'active' AND sb.quantity_remaining > 0), 0)"
     @products = Product.active
-                       .eager_load(:category, :product_variants, image_attachment: :blob)
-                       .preload(additional_images_attachments: :blob)
-                       .select("products.*, #{stock_sql} AS cached_stock")
+                       .select(*(Product.column_names - %w[description price_history]).map(&:to_sym), Arel.sql("#{stock_sql} AS cached_stock"))
                        .order(Arel.sql("CASE WHEN #{stock_sql} > 0 THEN 0 ELSE 1 END ASC, products.name ASC, products.id ASC"))
                        .to_a
+    Product.assign_loaded(@products, categories: categories.to_a, variants: variants.to_a, attachments: attachments.to_a)
+    @categories = categories.select(&:status)
 
     @franchise_commission_enabled = SystemSetting.franchise_commission_enabled?
     # status and commission_percentage are included even though the view doesn't need them:

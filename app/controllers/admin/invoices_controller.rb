@@ -4,6 +4,9 @@ class Admin::InvoicesController < Admin::ApplicationController
   before_action :set_invoice, only: [:show, :show_premium, :edit, :update, :destroy, :mark_as_paid, :download_pdf]
 
   def index
+    # Totals run on the async pool while the list below loads.
+    stats = regular_invoice_stats_promises
+
     # Show only regular invoices by default (exclude booking invoices)
     invoice_type = params[:type] || 'regular'  # Default to 'regular' only
 
@@ -15,12 +18,11 @@ class Admin::InvoicesController < Admin::ApplicationController
       @invoice_pages = query.page(params[:page]).per(listing_per_page)
       regular_invoices = @invoice_pages.to_a
     end
-    booking_lookup = booking_numbers_lookup(regular_invoices)
-    preload_walk_in_bookings(regular_invoices)
+    booking_lookup = load_invoice_bookings(regular_invoices)
     @invoices = regular_invoices.map { |inv| prepare_invoice_data(inv, 'regular', booking_lookup) }
 
     # Calculate summary statistics for regular invoices only
-    @stats = calculate_regular_invoice_stats_only
+    @stats = calculate_regular_invoice_stats_only(stats)
     # Same filters as the list, so the page buttons need no count of their own.
     @invoice_pages&.instance_variable_set(:@total_count, @stats[:total_invoices])
 
@@ -441,28 +443,22 @@ class Admin::InvoicesController < Admin::ApplicationController
 
   def build_regular_invoices_query
     # invoice_items aren't rendered on the index list, so don't eager-load them
-    base_query = Invoice.includes(:customer)
+    base_query = Invoice.eager_load(:customer)
     apply_search_filters(base_query, 'invoices')
   end
 
-  # Batches the per-row Booking.find_by(invoice_number:) lookup that
-  # prepare_invoice_data used to do into a single query.
-  # Walk-in invoices (no customer) fall back to the booking with the same
-  # invoice_number for name/mobile — load those in one query instead of
-  # Invoice#related_booking querying per row.
-  def preload_walk_in_bookings(invoices)
+  # One query for everything the list needs from bookings, instead of a lookup
+  # per row: the booking number of each quick invoice (returned as a hash), and
+  # the booking a walk-in invoice (no customer) takes its name and mobile from.
+  def load_invoice_bookings(invoices)
+    quick = invoices.select(&:quick_invoice?)
     walk_ins = invoices.select { |inv| inv.customer.nil? && inv.invoice_number.present? }
-    return if walk_ins.empty?
+    numbers = (quick + walk_ins).map(&:invoice_number).uniq
+    return {} if numbers.empty?
 
-    bookings = Booking.where(invoice_number: walk_ins.map(&:invoice_number)).index_by(&:invoice_number)
+    bookings = Booking.where(invoice_number: numbers).index_by(&:invoice_number)
     walk_ins.each { |inv| inv.related_booking = bookings[inv.invoice_number] }
-  end
-
-  def booking_numbers_lookup(invoices)
-    invoice_numbers = invoices.select(&:quick_invoice?).map(&:invoice_number)
-    return {} if invoice_numbers.empty?
-
-    Booking.where(invoice_number: invoice_numbers).pluck(:invoice_number, :booking_number).to_h
+    quick.to_h { |inv| [inv.invoice_number, bookings[inv.invoice_number]&.booking_number] }
   end
 
   def build_booking_invoices_query
@@ -614,13 +610,17 @@ class Admin::InvoicesController < Admin::ApplicationController
     }
   end
 
-  def calculate_regular_invoice_stats_only
+  def regular_invoice_stats_promises
+    grouped = build_regular_invoices_query_for_stats.except(:includes).group(:payment_status)
+    { counts: grouped.async_count, amounts: grouped.async_sum(:total_amount) }
+  end
+
+  def calculate_regular_invoice_stats_only(promises)
     # Calculate stats from regular invoices only (exclude booking invoices).
     # A single GROUP BY payment_status query (x2, for counts and sums) replaces
     # what used to be 6 separate round trips against the same filtered query.
-    regular_query = build_regular_invoices_query_for_stats
-    counts_by_status = regular_query.group(:payment_status).count
-    amounts_by_status = regular_query.group(:payment_status).sum(:total_amount)
+    counts_by_status = promises[:counts].value
+    amounts_by_status = promises[:amounts].value
 
     {
       total_invoices: counts_by_status.values.sum,

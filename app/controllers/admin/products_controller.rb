@@ -34,7 +34,7 @@ class Admin::ProductsController < Admin::ApplicationController
     # so it's deliberately excluded here to avoid an unused eager-load round trip.
     # product_variants IS needed here (unlike the excluded columns above) — the
     # bulk-edit modal reads each row's variants straight off the rendered JSON.
-    @products = Product.select(*INDEX_PRODUCT_COLUMNS).includes(:category, :product_variants)
+    @products = Product.select(*INDEX_PRODUCT_COLUMNS)
 
     if params[:search].present?
       @products = @products.search(params[:search])
@@ -86,7 +86,13 @@ class Admin::ProductsController < Admin::ApplicationController
       @products.instance_variable_set(:@total_count, Rails.cache.fetch('admin_products/total_count', expires_in: 2.minutes) { Product.count })
     end
 
-    @categories = Category.active.ordered.select(:id, :name, :display_order).load_async
+    # Both run while the product query below is in flight, so the page waits for
+    # one database round trip instead of three in a row.
+    categories = Category.ordered.select(:id, :name, :display_order, :status).load_async
+    variants = ProductVariant.where(product_id: @products.except(:select).select(:id)).order(:id).load_async
+
+    Product.assign_loaded(@products.to_a, categories: categories.to_a, variants: variants.to_a)
+    @categories = categories.select(&:status)
 
     # Uploaded files are only the fallback for products without an image link.
     without_link = @products.select { |p| p.r2_image_url.blank? && p.image_url.blank? }

@@ -355,7 +355,6 @@ class Api::V1::Admin::BookingsController < Api::V1::Admin::BaseController
           product_id: item.product_id,
           product_name: item.product&.name,
           variant_id: item.product_variant_id,
-          variant_label: item.display_variant&.label,
           sku: item.product_variant&.try(:sku).presence || item.product&.sku,
           category_name: item.product&.category&.name,
           image_url: item_image_url(item),
@@ -364,7 +363,7 @@ class Api::V1::Admin::BookingsController < Api::V1::Admin::BaseController
           # Regular (non-wholesale) unit price; only differs on franchise B2B bookings.
           regular_price: wholesale ? Booking.regular_unit_price_for_item(item).to_f : item.price.to_f,
           total: (item.total || item.price.to_f * item.quantity.to_f).to_f
-        }
+        }.merge(item.variant_api_data)
       end
       gst = ApplicationController.helpers.gst_booking_summary(booking.booking_items)
       data[:gst_summary] = {

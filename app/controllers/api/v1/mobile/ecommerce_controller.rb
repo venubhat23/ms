@@ -513,7 +513,7 @@ class Api::V1::Mobile::EcommerceController < Api::V1::Mobile::BaseController
     per_page = params[:per_page]&.to_i || 20
     per_page = [per_page, 50].min
 
-    @orders = customer.orders.recent.includes(order_items: { product: ORDER_ITEM_PRODUCT_PRELOADS })
+    @orders = customer.orders.recent.includes(order_items: [:product_variant, { product: [:product_variants, *ORDER_ITEM_PRODUCT_PRELOADS] }])
 
     # Filter by status if provided
     @orders = @orders.where(status: params[:status]) if params[:status].present?
@@ -546,7 +546,7 @@ class Api::V1::Mobile::EcommerceController < Api::V1::Mobile::BaseController
     customer = request_customer
     return json_response({ success: false, message: 'Customer not found' }, :not_found) unless customer
 
-    @order = customer.orders.includes(order_items: { product: ORDER_ITEM_PRODUCT_PRELOADS }).find(params[:id])
+    @order = customer.orders.includes(order_items: [:product_variant, { product: [:product_variants, *ORDER_ITEM_PRODUCT_PRELOADS] }]).find(params[:id])
 
     json_response({
       success: true,
@@ -1579,7 +1579,8 @@ class Api::V1::Mobile::EcommerceController < Api::V1::Mobile::BaseController
         subtotal: booking.subtotal.to_f,
         delivery_charge: booking.shipping_charges.to_f,
         total_amount: booking.total_amount.to_f,
-        payment_method: 'cod'
+        payment_method: 'cod',
+        items: booking_items_data(booking)
       }.merge(free_info || {}))
     end
 
@@ -1600,7 +1601,8 @@ class Api::V1::Mobile::EcommerceController < Api::V1::Mobile::BaseController
       razorpay: razorpay_response[:checkout].except(:return_url),
       razorpay_order_id: booking.razorpay_order_id,
       redirect_to_payment: true,
-      delivery_charge: booking.shipping_charges.to_f
+      delivery_charge: booking.shipping_charges.to_f,
+      items: booking_items_data(booking)
     }.merge(free_info || {}))
   rescue ActiveRecord::RecordNotFound
     json_response({ success: false, message: 'Product not found in cart' }, :unprocessable_entity)
@@ -1903,20 +1905,24 @@ class Api::V1::Mobile::EcommerceController < Api::V1::Mobile::BaseController
     end
 
     unless basic
-      base_data[:items] = booking.booking_items.map do |item|
-        {
-          id: item.id,
-          product_id: item.product_id,
-          product_name: item.product&.name,
-          product_sku: item.product&.sku,
-          quantity: item.quantity,
-          price: item.price.to_f,
-          total: item.total.to_f
-        }.merge(item.variant_api_data)
-      end
+      base_data[:items] = booking_items_data(booking)
     end
 
     base_data
+  end
+
+  def booking_items_data(booking)
+    booking.booking_items.map do |item|
+      {
+        id: item.id,
+        product_id: item.product_id,
+        product_name: item.product&.name,
+        product_sku: item.product&.sku,
+        quantity: item.quantity,
+        price: item.price.to_f,
+        total: item.total.to_f
+      }.merge(item.variant_api_data)
+    end
   end
 
   def format_order_data(order, basic: false, include_items: false)
@@ -1954,7 +1960,7 @@ class Api::V1::Mobile::EcommerceController < Api::V1::Mobile::BaseController
           quantity: item.quantity,
           price: item.price.to_f,
           total: item.total.to_f
-        }
+        }.merge(item.variant_api_data)
       end
     end
 

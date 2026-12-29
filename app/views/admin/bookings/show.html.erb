@@ -422,9 +422,10 @@
                         <div>
                           <h6 class="mb-1">
                             <%= item.product&.name || 'Product' %>
-                            <% if item.product_variant %>
+                            <% variant = item.display_variant %>
+                            <% if variant %>
                               <span class="badge bg-info bg-opacity-10 text-info border border-info ms-1" style="font-size: .75rem;">
-                                <i class="bi bi-box-seam me-1"></i><%= item.product_variant.label %>
+                                <i class="bi bi-box-seam me-1"></i><%= variant.label %>
                               </span>
                             <% else %>
                               <span class="badge bg-light text-muted border ms-1" style="font-size: .75rem;">No variant</span>
@@ -443,7 +444,7 @@
                     </td>
                     <td class="align-middle text-center">
                       <span class="fw-medium"><%= item.quantity %></span>
-                      <small class="text-muted d-block">pcs</small>
+                      <small class="text-muted d-block"><%= variant ? "x #{variant.label}" : (item.product&.unit_type || 'pcs') %></small>
                     </td>
                     <td class="align-middle text-end">
                       <% regular_unit = @booking.franchise_wholesale_pricing? ? Booking.regular_unit_price_for_item(item) : nil %>

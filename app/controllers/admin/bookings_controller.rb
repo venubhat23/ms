@@ -408,6 +408,7 @@ class Admin::BookingsController < Admin::ApplicationController
     # round trip per association level.
     @booking_items = @booking.booking_items
                              .eager_load(:product_variant, product: [:category, { image_attachment: :blob }, { additional_images_attachments: :blob }])
+                             .preload(product: :product_variants) # display_variant's price fallback
                              .order('booking_items.id').load_async
   end
 

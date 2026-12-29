@@ -36,14 +36,39 @@ module GstCalculatorHelper
                 style: 'font-size:10px;font-weight:normal;color:#666;margin-top:2px;')
   end
 
-  # Same line for the public invoice, whose rows are a saved JSON copy without
-  # variants. Takes the matching booking item out of booking_items so two rows
-  # of one product each get their own variant.
-  def invoice_snapshot_variant_line(row, booking_items)
+  # QTY cell: "2 x 500 Gram" for an item with a variant (its saved weight and
+  # unit), otherwise the plain quantity with the given unit.
+  def invoice_quantity(item, unit: item.product&.unit_type || 'PCS')
+    variant = item.display_variant if item.respond_to?(:display_variant)
+    return [item.quantity, unit].compact.join(' ') if variant.nil?
+
+    "#{number_with_precision(item.quantity, precision: 3, strip_insignificant_zeros: true)} x #{variant.label}"
+  end
+
+  # "Per" cell: what one unit of the rate buys.
+  def invoice_rate_unit(item)
+    variant = item.display_variant if item.respond_to?(:display_variant)
+    variant&.label || item.product&.unit_type || 'PCS'
+  end
+
+  # Total quantity. Pack sizes differ once variants are involved, so no unit then.
+  def invoice_total_quantity(items)
+    total = items.sum(&:quantity)
+    if items.any? { |i| i.respond_to?(:display_variant) && i.display_variant }
+      return number_with_precision(total, precision: 3, strip_insignificant_zeros: true)
+    end
+
+    "#{total} #{items.first&.product&.unit_type || 'PCS'}"
+  end
+
+  # The public invoice's rows are a saved JSON copy without variants. Takes the
+  # matching booking item out of booking_items, so two rows of one product each
+  # get their own variant. nil when there is no match.
+  def take_invoice_snapshot_item(row, booking_items)
     index = booking_items.index do |i|
       i.product_id == row['product_id'].to_i && i.price.to_f.round(2) == row['price'].to_f.round(2)
     end
-    invoice_variant_line(booking_items.delete_at(index)) if index
+    booking_items.delete_at(index) if index
   end
 
   # Returns per-rate CGST/SGST groupings for the invoice tax table.

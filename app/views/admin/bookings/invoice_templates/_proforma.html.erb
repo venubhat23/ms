@@ -153,9 +153,9 @@
           <td class="td" style="text-align:center;"><%= i + 1 %></td>
           <td class="td"><strong><%= item.product&.name || 'Product' %></strong><%= invoice_variant_line(item) %></td>
           <td class="td" style="text-align:center;"><%= item.product&.hsn_code || '-' %></td>
-          <td class="td" style="text-align:center;font-weight:bold;"><%= item.quantity %> <%= item.product&.unit_type || 'PCS' %></td>
+          <td class="td" style="text-align:center;font-weight:bold;"><%= invoice_quantity(item) %></td>
           <td class="td" style="text-align:right;"><%= sprintf('%.3f', item.price || 0) %></td>
-          <td class="td" style="text-align:center;"><%= item.product&.unit_type || 'PCS' %></td>
+          <td class="td" style="text-align:center;"><%= invoice_rate_unit(item) %></td>
           <td class="td" style="text-align:right;"><%= sprintf('%.3f', it[:base]) %></td>
         </tr>
       <% end %>
@@ -217,7 +217,7 @@
       <tr style="background:#f8f8f8;">
         <td colspan="3" style="border:1px solid #000;padding:6px 8px;text-align:right;font-weight:bold;font-size:12px;">Total</td>
         <td style="border:1px solid #000;padding:6px 4px;text-align:center;font-weight:bold;font-size:12px;">
-          <%= booking_items.sum(&:quantity) %> <%= booking_items.first&.product&.unit_type || 'PCS' %>
+          <%= invoice_total_quantity(booking_items) %>
         </td>
         <td colspan="2" style="border:1px solid #000;"></td>
         <td style="border:1px solid #000;padding:6px 8px;text-align:right;font-weight:bold;font-size:13px;">&#8377; <%= number_with_delimiter(sprintf('%.3f', final_total), delimiter: ',') %></td>

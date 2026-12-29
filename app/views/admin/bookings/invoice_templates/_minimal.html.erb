@@ -105,7 +105,7 @@
         <tr>
           <td><strong><%= item.product&.name || 'Product' %></strong><%= invoice_variant_line(item) %></td>
           <td style="text-align:center;font-size:10px;color:#888;"><%= item.product&.hsn_code || '-' %></td>
-          <td style="text-align:center;"><%= item.quantity %> <%= item.product&.unit_type || 'PCS' %></td>
+          <td style="text-align:center;"><%= invoice_quantity(item) %></td>
           <td style="text-align:right;font-weight:400;">₹<%= number_with_delimiter(sprintf('%.2f', item.price || 0), delimiter: ',') %></td>
           <td style="text-align:right;font-weight:400;font-size:11px;color:#666;">₹<%= number_with_delimiter(it[:tax].round(2), delimiter: ',') %> (<%= it[:gst_rate].to_i == it[:gst_rate] ? it[:gst_rate].to_i : it[:gst_rate] %>%)</td>
           <td>₹<%= number_with_delimiter((it[:base]+it[:tax]).round(2), delimiter: ',') %></td>

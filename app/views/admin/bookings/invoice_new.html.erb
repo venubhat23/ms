@@ -111,7 +111,7 @@
             <td class="text-center"><%= index + 1 %></td>
             <td><strong><%= item.product&.name || 'Product' %></strong><%= invoice_variant_line(item) %></td>
             <td class="text-center"><%= item.product.respond_to?(:hsn_code) ? (item.product&.hsn_code || '0401') : '0401' %></td>
-            <td class="text-center"><%= item.quantity %></td>
+            <td class="text-center"><%= invoice_quantity(item, unit: nil) %></td>
             <td class="text-center">Ltr</td>
             <td class="text-end"><%= number_with_precision(item.price.to_f, precision: 2) %></td>
             <td class="text-end"><%= number_with_precision(item_total, precision: 2) %></td>

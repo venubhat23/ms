@@ -688,7 +688,7 @@
             <tr>
               <td><div><%= item.product&.name || 'Product' %><%= invoice_variant_line(item) %></div></td>
               <td class="center-align"><%= item.product&.hsn_code || '-' %></td>
-              <td class="center-align"><%= item.quantity %> <%= item.product&.unit_type || 'PCS' %></td>
+              <td class="center-align"><%= invoice_quantity(item) %></td>
               <td class="right-align">
                 <%
                   unit_price = item.price || 0

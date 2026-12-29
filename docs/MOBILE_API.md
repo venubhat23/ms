@@ -1533,6 +1533,16 @@ Note: unlike the admin panel, the mobile API allows booking **past available sto
 
 `franchise` is added to the payload only if the booking ends up linked to a franchise.
 
+**Variant on every booking item.** Each entry in `items` (create booking, bookings list, and delivery tasks) also has:
+
+```json
+"product_variant_id": 63,
+"variant_label": "250 Gram",
+"variant": { "id": 63, "label": "250 Gram", "weight": 250.0, "unit": "Gram" }
+```
+
+All three are `null` for products without variants. The app **must send `product_variant_id`** in `booking_items_attributes` for variant products. If it is missing, `product_variant_id` stays `null`, variant stock is not reduced, and `variant` is only filled when exactly one variant has the item's price.
+
 #### Wallet payment
 
 `booking[use_wallet]: true` opts this booking into paying (fully or partially) from the customer's wallet balance before falling back to `payment_method` for any remainder. This behavior — the deduction formula, the resulting `payment_status`/`payment_method` values, `wallet_amount_used`/`paid_via_wallet`/`wallet_transaction_id`/`wallet_note` response fields, and the feature flag (`SystemSetting.customer_wallet_enabled?`) — is fully documented in [`CUSTOMER_WALLET_API.md`](./CUSTOMER_WALLET_API.md#post-ecommercebookings--paying-with-wallet). Nothing else about this endpoint changes when `use_wallet` is used.

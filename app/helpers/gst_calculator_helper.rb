@@ -26,6 +26,26 @@ module GstCalculatorHelper
       tax_display: avg.to_i == avg ? avg.to_i : avg }
   end
 
+  # Small "Variant: 500 Gram" line shown under the product name on invoices.
+  # Blank when the item has no variant, or it can't be told which one it was.
+  def invoice_variant_line(item)
+    variant = item.display_variant if item.respond_to?(:display_variant)
+    return if variant.nil?
+
+    content_tag(:div, "Variant: #{variant.label}",
+                style: 'font-size:10px;font-weight:normal;color:#666;margin-top:2px;')
+  end
+
+  # Same line for the public invoice, whose rows are a saved JSON copy without
+  # variants. Takes the matching booking item out of booking_items so two rows
+  # of one product each get their own variant.
+  def invoice_snapshot_variant_line(row, booking_items)
+    index = booking_items.index do |i|
+      i.product_id == row['product_id'].to_i && i.price.to_f.round(2) == row['price'].to_f.round(2)
+    end
+    invoice_variant_line(booking_items.delete_at(index)) if index
+  end
+
   # Returns per-rate CGST/SGST groupings for the invoice tax table.
   # { cgst: { rate => amount }, sgst: { rate => amount } }
   def gst_rate_groups(booking_items)

@@ -686,7 +686,7 @@
     else
       # Fallback to booking items if invoice_items is not available
       if @booking&.booking_items&.any?
-        @booking.booking_items.includes(:product).each do |item|
+        @booking.booking_items.includes(:product_variant, product: :product_variants).each do |item|
           base_amount = item.quantity * (item.price || 0)
           subtotal_amount += base_amount
 
@@ -822,10 +822,11 @@
         </thead>
         <tbody>
           <% if @invoice_items.present? %>
+            <% variant_items = @booking ? @booking.booking_items.includes(:product_variant, product: :product_variants).to_a : [] %>
             <% @invoice_items.each do |item| %>
               <tr>
                 <td data-label="ITEMS">
-                  <div class="product-name"><%= item['product_name'] || 'Product' %></div>
+                  <div class="product-name"><%= item['product_name'] || 'Product' %><%= invoice_snapshot_variant_line(item, variant_items) %></div>
                 </td>
                 <td class="text-center" data-label="QTY"><%= number_with_precision(item['quantity'] || 0, precision: 2, strip_insignificant_zeros: true) %></td>
                 <td class="text-right" data-label="RATE">₹<%= number_with_delimiter(item['price'] || 0, delimiter: ',') %></td>
@@ -834,7 +835,7 @@
               </tr>
             <% end %>
           <% elsif @booking&.booking_items&.any? %>
-            <% @booking.booking_items.includes(:product).each do |item| %>
+            <% @booking.booking_items.includes(:product_variant, product: :product_variants).each do |item| %>
               <%
                 base_amount = item.quantity * (item.price || 0)
                 tax_amount = 0
@@ -849,7 +850,7 @@
               %>
               <tr>
                 <td data-label="ITEMS">
-                  <div class="product-name"><%= item.product&.name || 'Product' %></div>
+                  <div class="product-name"><%= item.product&.name || 'Product' %><%= invoice_variant_line(item) %></div>
                 </td>
                 <td class="text-center" data-label="QTY"><%= number_with_precision(item.quantity, precision: 2, strip_insignificant_zeros: true) %></td>
                 <td class="text-right" data-label="RATE">₹<%= number_with_delimiter(item.price || 0, delimiter: ',') %></td>

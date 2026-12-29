@@ -724,7 +724,7 @@
             <tr>
               <td>
                 <div>
-                  <%= item.product&.name || 'Product' %>
+                  <%= item.product&.name || 'Product' %><%= invoice_variant_line(item) %>
                   <% if item.product&.description.present? && item.product.description != (item.product&.name || 'Product') %>
                     <br><span class="description"><%= item.product.description %></span>
                   <% end %>

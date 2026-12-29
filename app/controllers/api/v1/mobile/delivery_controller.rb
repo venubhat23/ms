@@ -245,7 +245,7 @@ module Api
               bookings = Booking.where(delivery_person_id: current_delivery_person_id)
                               .where('DATE(created_at) = ?', Date.current)
                               .where.not(status: ['delivered', 'cancelled'])
-                              .includes(booking_items: :product)
+                              .includes(booking_items: [:product_variant, { product: :product_variants }])
             else
               bookings = []
             end
@@ -338,7 +338,7 @@ module Api
                 product_name: item.product&.name,
                 quantity: item.quantity,
                 unit: item.product&.unit_type || item.product&.unit || 'piece'
-              }
+              }.merge(item.variant_api_data)
             } : [],
             payment: {
               method: booking.payment_method,

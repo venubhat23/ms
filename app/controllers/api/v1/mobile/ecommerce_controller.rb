@@ -474,7 +474,7 @@ class Api::V1::Mobile::EcommerceController < Api::V1::Mobile::BaseController
     customer = request_customer
     return json_response({ success: false, message: 'Customer not found' }, :not_found) unless customer
 
-    @bookings = customer.bookings.recent.includes(:franchise, booking_items: :product)
+    @bookings = customer.bookings.recent.includes(:franchise, booking_items: [:product_variant, { product: :product_variants }])
     user_type = 'customer'
 
     # Filter by status if provided
@@ -1912,7 +1912,7 @@ class Api::V1::Mobile::EcommerceController < Api::V1::Mobile::BaseController
           quantity: item.quantity,
           price: item.price.to_f,
           total: item.total.to_f
-        }
+        }.merge(item.variant_api_data)
       end
     end
 

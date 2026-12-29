@@ -3,7 +3,7 @@ class Api::V1::Admin::BookingsController < Api::V1::Admin::BaseController
   DETAIL_INCLUDES = [
     :customer, :delivery_person, :delivery_franchise, :store, :franchise, :user,
     :wallet_transaction, :booking_discounts, :booking_invoices,
-    { booking_items: [:product_variant, { product: :category }] }
+    { booking_items: [:product_variant, { product: [:category, :product_variants] }] }
   ].freeze
 
   # GET /api/v1/admin/bookings
@@ -355,7 +355,7 @@ class Api::V1::Admin::BookingsController < Api::V1::Admin::BaseController
           product_id: item.product_id,
           product_name: item.product&.name,
           variant_id: item.product_variant_id,
-          variant_label: item.product_variant&.label,
+          variant_label: item.display_variant&.label,
           sku: item.product_variant&.try(:sku).presence || item.product&.sku,
           category_name: item.product&.category&.name,
           image_url: item_image_url(item),

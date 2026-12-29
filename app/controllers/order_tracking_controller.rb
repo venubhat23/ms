@@ -80,7 +80,7 @@ class OrderTrackingController < ActionController::Base
   # on that model would hide invoices that the admin page happily renders.
   def invoice
     query = params[:booking_number].to_s.strip
-    @booking = Booking.includes(booking_items: :product).find_by('booking_number ILIKE ?', query)
+    @booking = Booking.includes(booking_items: [:product_variant, { product: :product_variants }]).find_by('booking_number ILIKE ?', query)
 
     if @booking.nil? || @booking.invoice_number.blank?
       redirect_to track_order_show_path(booking_number: query) and return

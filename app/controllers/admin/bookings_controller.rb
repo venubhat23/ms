@@ -555,7 +555,7 @@ class Admin::BookingsController < Admin::ApplicationController
   end
 
   def invoice
-    @booking_items = @booking.booking_items.includes(:product)
+    @booking_items = @booking.booking_items.includes(:product_variant, product: :product_variants)
     respond_to do |format|
       format.html { render template: 'admin/bookings/invoice', layout: 'invoice' }
       format.pdf do

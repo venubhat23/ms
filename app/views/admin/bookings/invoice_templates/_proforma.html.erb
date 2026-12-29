@@ -151,7 +151,7 @@
         <% it = gst_item_totals(item) %>
         <tr>
           <td class="td" style="text-align:center;"><%= i + 1 %></td>
-          <td class="td"><strong><%= item.product&.name || 'Product' %></strong></td>
+          <td class="td"><strong><%= item.product&.name || 'Product' %></strong><%= invoice_variant_line(item) %></td>
           <td class="td" style="text-align:center;"><%= item.product&.hsn_code || '-' %></td>
           <td class="td" style="text-align:center;font-weight:bold;"><%= item.quantity %> <%= item.product&.unit_type || 'PCS' %></td>
           <td class="td" style="text-align:right;"><%= sprintf('%.3f', item.price || 0) %></td>

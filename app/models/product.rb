@@ -190,6 +190,29 @@ class Product < ApplicationRecord
     words.inject(all) { |relation, word| relation.where('products.name ILIKE :q OR products.sku ILIKE :q', q: "%#{word}%") }
   }
   scope :recent, -> { order(created_at: :desc) }
+
+  # Hands already-loaded rows to each product's associations, as a preload
+  # would. Lets list pages fetch products, categories, variants and images side
+  # by side instead of one remote round trip after another.
+  def self.assign_loaded(products, categories: nil, variants: nil, attachments: nil)
+    categories_by_id = categories&.index_by(&:id)
+    variants_by_product = variants&.group_by(&:product_id)
+    attachments_by_product = attachments&.group_by(&:record_id)
+
+    products.each do |product|
+      product.association(:category).target = categories_by_id[product.category_id] if categories_by_id
+      if variants_by_product
+        association = product.association(:product_variants)
+        association.target = variants_by_product.fetch(product.id, [])
+        association.target.each { |variant| association.set_inverse_instance(variant) }
+      end
+      if attachments_by_product
+        own = attachments_by_product.fetch(product.id, [])
+        product.association(:image_attachment).target = own.find { |a| a.name == 'image' }
+        product.association(:additional_images_attachments).target = own.select { |a| a.name == 'additional_images' }
+      end
+    end
+  end
   scope :by_stock_availability, -> { order(Arel.sql("CASE WHEN stock > 0 THEN 0 ELSE 1 END ASC, display_order ASC NULLS LAST, name ASC")) }
   scope :occasional, -> { where(is_occasional_product: true) }
   scope :regular, -> { where(is_occasional_product: false) }
